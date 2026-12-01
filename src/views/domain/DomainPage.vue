@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { useDomainStore } from "@/stores/domains";
 import DomainList from "./DomainList.vue";
-import DomainEditor from "./DomainEditor.vue";
 import { PageEntry } from "@/components/acrux-ui/page";
 import { useFormModel } from "@/components/acrux-ui/actions";
 
 const { useAll } = useDomainStore();
-const { create } = useFormModel(DomainEditor);
+const { create } = useFormModel(() => import("./DomainEditor.vue"));
 
 const [items, status, refresh] = useAll();
 </script>
@@ -18,8 +17,8 @@ const [items, status, refresh] = useAll();
     :loading="status.loading"
     :error="status.error"
     :items="items"
-    :on-retry="() => refresh()"
-    :on-create="create"
+    @retry="refresh"
+    @create="create"
   >
     <DomainList />
   </PageEntry>

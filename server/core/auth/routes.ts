@@ -1,36 +1,34 @@
-import { Hono } from "hono";
-import { env } from "cloudflare:workers";
-import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
-import { zValidator } from "@hono/zod-validator";
+import { Hono, type Context } from "hono";
 import { HttpErr } from "@acrux/server";
-import * as schema from "./schema";
-import { getAdminPassword } from "../settings/service";
+import { authPublicOrigin, getAuthSession } from "./session";
+import { passkeyRoutes } from "./passkey";
+import { pubkeyRoutes } from "./pubkey";
 
-const COOKIE_NAME = "auth";
-const COOKIE_VALUE = "ok";
+/** 带 Origin 时要求与公开 origin（未配置则当前请求 origin）严格同源。 */
+const hasSameOrigin = (c: Context): boolean => {
+  const origin = c.req.header("origin");
+  if (!origin) return true;
+  try {
+    return (
+      new URL(origin).origin === (authPublicOrigin ?? new URL(c.req.url).origin)
+    );
+  } catch {
+    return false;
+  }
+};
 
+/** 仅注册 Passkey 登录、PGP bootstrap 与 session 状态端点。 */
 export const authRoutes = new Hono()
-  .post("/login", zValidator("json", schema.login.body), async (c) => {
-    const { username, password } = c.req.valid("json");
-    const adminPassword = await getAdminPassword();
-    if (username !== "root" || password !== adminPassword) {
-      throw HttpErr(401, "invalid credentials");
-    }
-    await setSignedCookie(c, COOKIE_NAME, COOKIE_VALUE, env.API_TOKEN, {
-      httpOnly: true,
-      sameSite: "Lax",
-      secure: true,
-      path: "/",
-    });
-    return c.json({ ok: true });
-  })
-  .post("/logout", (c) => {
-    deleteCookie(c, COOKIE_NAME, { path: "/" });
+  .post("/logout", async (c) => {
+    if (!hasSameOrigin(c)) throw HttpErr(403, "forbidden");
+    const session = await getAuthSession();
+    session.clear(c);
     return c.json({ ok: true });
   })
   .get("/me", async (c) => {
-    const val = await getSignedCookie(c, env.API_TOKEN, COOKIE_NAME);
-    return c.json({ authenticated: val === COOKIE_VALUE });
-  });
-
-export { COOKIE_NAME, COOKIE_VALUE };
+    const session = await getAuthSession();
+    const identity = await session.get(c);
+    return c.json({ authenticated: Boolean(identity) });
+  })
+  .route("/passkey", passkeyRoutes)
+  .route("/pubkey", pubkeyRoutes);

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useDnsCredentialStore } from "@/stores/dnsCredentials";
-import DnsCredentialEditor from "./DnsCredentialEditor.vue";
-import Button from "@/components/ui/button/Button.vue";
+import { IconBtn } from "@/components/acrux-ui/base";
 import { useConfirmPopover, useFormModel } from "@/components/acrux-ui/actions";
 import { DateFormatter, UUID } from "@/components/acrux-ui/display";
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +18,7 @@ import {
 
 const { useAll, useRemoval } = useDnsCredentialStore();
 const [items] = useAll();
-const { update } = useFormModel(DnsCredentialEditor);
+const { update } = useFormModel(() => import("./DnsCredentialEditor.vue"));
 const router = useRouter();
 
 const providerLabel = (p: string) =>
@@ -60,24 +59,26 @@ const removal = useConfirmPopover({
           <TableCell>
             <Badge variant="secondary">{{ providerLabel(row.provider) }}</Badge>
           </TableCell>
-          <TableCell class="text-zinc-400">
+          <TableCell class="text-muted-foreground">
             {{ row.description || "(无)" }}
           </TableCell>
-          <TableCell class="text-zinc-500">
+          <TableCell class="text-muted-foreground">
             <DateFormatter :value="row.updatedAt" format="distance" />
           </TableCell>
           <TableCell @click.stop>
-            <Button variant="ghost" size="icon" @click="update(row.id)">
-              <SquarePen />
-            </Button>
-            <Button
-              variant="ghost"
+            <IconBtn
+              :icon="SquarePen"
+              aria-label="编辑 DNS 凭据"
+              title="编辑 DNS 凭据"
+              @click="update(row.id)"
+            />
+            <IconBtn
+              :icon="Trash2"
               class="text-destructive hover:text-destructive"
-              size="icon"
+              aria-label="删除 DNS 凭据"
+              title="删除 DNS 凭据"
               @click="(e: MouseEvent) => removal.open(e, row.id)"
-            >
-              <Trash2 />
-            </Button>
+            />
           </TableCell>
         </TableRow>
       </TableBody>

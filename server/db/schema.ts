@@ -225,7 +225,10 @@ export const consumerLogs = sqliteTable(
     description: text("description").notNull().default(""),
     createdAt: text("createdAt").notNull().default(now),
   },
-  (t) => [index("ConsumerLog_consumerId_idx").on(t.consumerId)],
+  (t) => [
+    index("ConsumerLog_consumerId_idx").on(t.consumerId),
+    index("ConsumerLog_createdAt_idx").on(t.createdAt),
+  ],
 );
 
 export type ConsumerLog = typeof consumerLogs.$inferSelect;

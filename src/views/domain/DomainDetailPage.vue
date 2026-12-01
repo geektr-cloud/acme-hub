@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
+import { useRouter } from "vue-router";
 import { PageDetail } from "@/components/acrux-ui/page";
+import { IconBtn } from "@/components/acrux-ui/base";
 import { RemovalButton, useFormModel } from "@/components/acrux-ui/actions";
 import {
   DataItem,
@@ -10,24 +12,17 @@ import {
 } from "@/components/acrux-ui/display";
 import { useRouteParams } from "@vueuse/router";
 import { useAsyncState, useHonoApi } from "@acrux/core";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { useDomainStore } from "@/stores/domains";
 import { useDnsCredentialStore } from "@/stores/dnsCredentials";
 import { client } from "@/utils/api";
 import { Edit } from "@lucide/vue";
-import DomainEditor from "./DomainEditor.vue";
 
 const id = useRouteParams<string>("id");
+const router = useRouter();
 const { useRemoval } = useDomainStore();
-const { update } = useFormModel(DomainEditor);
+const { update } = useFormModel(() => import("./DomainEditor.vue"));
 
 const fetchItem = useHonoApi(() =>
   client.api.domains[":id"].$get({ param: { id: id.value } }),
@@ -47,28 +42,43 @@ const credential = computed(() => {
   );
 });
 
+const onRemoved = () => {
+  void router.push({ name: "domains" });
+};
+
 watch(id, () => void reload());
 </script>
 
 <template>
   <PageDetail
+    :title="item?.name || '域名详情'"
+    :back-to="{ name: 'domains' }"
+    back-label="返回域名列表"
     :loading="status.loading"
     :error="status.error"
-    :on-retry="reload"
+    :empty="!status.loading && !status.error && !item"
+    @retry="reload"
   >
+    <template #actions>
+      <template v-if="item">
+        <IconBtn
+          :icon="Edit"
+          variant="secondary"
+          aria-label="编辑域名"
+          title="编辑域名"
+          @click="update(item.id)"
+        />
+        <RemovalButton
+          :ctx="removal"
+          message="确定删除此域名？"
+          trigger-label="删除域名"
+          @removed="onRemoved"
+        />
+      </template>
+    </template>
+
     <template v-if="item">
       <Card>
-        <CardHeader>
-          <CardTitle class="text-base font-mono">{{
-            item.name || "域名详情"
-          }}</CardTitle>
-          <CardAction>
-            <Button variant="secondary" @click="update(item!.id)">
-              <Edit />
-            </Button>
-            <RemovalButton :ctx="removal" confirm="确定删除此域名？" />
-          </CardAction>
-        </CardHeader>
         <CardContent>
           <DataView>
             <DataItem label="ID">
@@ -82,7 +92,7 @@ watch(id, () => void reload());
               <Badge v-if="credential" variant="secondary">{{
                 credential.name
               }}</Badge>
-              <span v-else class="text-zinc-500"
+              <span v-else class="text-muted-foreground"
                 >未绑定 — 暂不可用于证书签发</span
               >
             </DataItem>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useCertificateStore } from "@/stores/certificates";
-import Button from "@/components/ui/button/Button.vue";
+import { IconBtn } from "@/components/acrux-ui/base";
 import { useConfirmPopover } from "@/components/acrux-ui/actions";
 import { DateFormatter, UUID } from "@/components/acrux-ui/display";
 import { Badge } from "@/components/ui/badge";
@@ -57,20 +57,19 @@ const removal = useConfirmPopover({
             <Badge v-if="row.sans.length" variant="secondary">{{
               row.sans.length
             }}</Badge>
-            <span v-else class="text-zinc-500">—</span>
+            <span v-else class="text-muted-foreground">—</span>
           </TableCell>
-          <TableCell class="text-zinc-500">
+          <TableCell class="text-muted-foreground">
             <DateFormatter :value="row.updatedAt" format="distance" />
           </TableCell>
           <TableCell @click.stop>
-            <Button
-              variant="ghost"
+            <IconBtn
+              :icon="Trash2"
               class="text-destructive hover:text-destructive"
-              size="icon"
+              aria-label="删除证书"
+              title="删除证书"
               @click="(e: MouseEvent) => removal.open(e, row.id)"
-            >
-              <Trash2 />
-            </Button>
+            />
           </TableCell>
         </TableRow>
       </TableBody>

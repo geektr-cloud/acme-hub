@@ -10,6 +10,7 @@ import { authRoutes } from "@server/core/auth/routes";
 import { pkiRoutes } from "@server/core/pki/routes";
 import { settingRoutes } from "@server/core/settings/routes";
 import { logRoutes } from "@server/core/logs/routes";
+import { pruneExpiredLogs } from "@server/core/logs/service";
 import { requireAuth } from "@server/middlewares/auth";
 import { ErrorHandler } from "@acrux/server";
 import { scanAndRenew } from "@server/core/pki/cron";
@@ -39,5 +40,12 @@ export default {
     ctx: ExecutionContext,
   ) => {
     ctx.waitUntil(scanAndRenew());
+    ctx.waitUntil(
+      pruneExpiredLogs().catch((error) => {
+        const message =
+          error instanceof Error ? error.message : "Unknown error";
+        console.error(`[cron] Consumer log pruning failed: ${message}`);
+      }),
+    );
   },
 } satisfies ExportedHandler<Env>;

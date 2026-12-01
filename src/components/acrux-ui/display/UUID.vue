@@ -1,37 +1,66 @@
 <script setup lang="ts">
-import { useClipboard } from "@vueuse/core";
-import { Check, Copy } from "@lucide/vue";
-import { Icon, IconBtn } from "@/components/acrux-ui/base";
-import { VSeparator } from "./DataView.ts";
+import type { HTMLAttributes } from "vue";
+import { computed } from "vue";
+import { cn } from "cn";
+import {
+  CopyBtn,
+  EmptyValue,
+  Text,
+  VSeparator,
+} from "@/components/acrux-ui/base";
 
-const { copy: doCopy, copied } = useClipboard();
+defineOptions({ name: "UUID", inheritAttrs: false });
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     value: string;
     copy?: boolean;
     short?: number;
+    copyLabel?: string;
+    copiedText?: string;
+    copyFailedText?: string;
+    class?: HTMLAttributes["class"];
   }>(),
   {
     copy: true,
     short: 12,
+    copyLabel: "复制 UUID",
+    copiedText: "已复制",
+    copyFailedText: "复制失败",
+    class: undefined,
   },
 );
+
+// 主键是 UUIDv7（时间有序），同一批次 ID 的时间前缀几乎相同、尾部熵最高；
+// 默认只展示末 12 位以便区分，复制时仍复制完整值。
+const shortened = computed(() => {
+  const size = Math.max(props.short, 0);
+  return size === 0 ? props.value : props.value.slice(-size);
+});
 </script>
 
 <template>
-  <span class="inline-flex items-center gap-1 min-w-0">
-    <code class="truncate text-xs">{{ value?.slice(-short) }}</code>
-    <template v-if="copy && value">
+  <span
+    v-bind="$attrs"
+    data-slot="uuid"
+    :class="cn('inline-flex min-w-0 items-center gap-1', props.class)"
+  >
+    <Text
+      v-if="value"
+      variant="inlineCode"
+      class="truncate text-xs"
+      :title="value"
+      >{{ shortened }}</Text
+    >
+    <EmptyValue v-else />
+    <template v-if="value && copy">
       <VSeparator />
-      <IconBtn
-        size="icon-xs"
-        class="cursor-pointer shrink-0"
-        @click="doCopy(value)"
-      >
-        <Icon v-if="!copied" :as="Copy" />
-        <Icon v-else :as="Check" />
-      </IconBtn>
+      <CopyBtn
+        :value="value"
+        :label="copyLabel"
+        :copied-text="copiedText"
+        :failed-text="copyFailedText"
+      />
     </template>
   </span>
 </template>

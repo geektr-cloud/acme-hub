@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from "vue";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 
 const props = defineProps<{
   class?: HTMLAttributes["class"];
@@ -11,10 +11,7 @@ const props = defineProps<{
   <div
     data-slot="card-title"
     :class="
-      cn(
-        'text-sm font-medium group-data-[size=sm]/card:text-sm cn-font-heading',
-        props.class,
-      )
+      cn('text-sm font-medium group-data-[size=sm]/card:text-sm', props.class)
     "
   >
     <slot />

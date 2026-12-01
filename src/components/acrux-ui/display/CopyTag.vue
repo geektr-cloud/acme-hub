@@ -1,38 +1,67 @@
 <script setup lang="ts">
+import type { HTMLAttributes } from "vue";
+import { computed } from "vue";
+import { cn } from "cn";
 import { Badge, type BadgeVariants } from "@/components/ui/badge";
-import { useClipboard } from "@vueuse/core";
-import { Check, Copy } from "@lucide/vue";
-import { Icon } from "@/components/acrux-ui/base";
-import { VSeparator } from "./DataView.ts";
-const { copy, copied } = useClipboard();
+import {
+  CopyBtn,
+  EmptyValue,
+  Text,
+  VSeparator,
+} from "@/components/acrux-ui/base";
+
+defineOptions({ name: "CopyTag", inheritAttrs: false });
 
 const props = withDefaults(
   defineProps<{
     label?: string;
     value?: string;
     variant?: BadgeVariants["variant"] | "raw";
+    copyLabel?: string;
+    copiedText?: string;
+    copyFailedText?: string;
+    class?: HTMLAttributes["class"];
   }>(),
   {
     label: undefined,
     value: undefined,
     variant: "raw",
+    copyLabel: "复制标签",
+    copiedText: "已复制",
+    copyFailedText: "复制失败",
+    class: undefined,
   },
 );
 
-const WrapTag = props.variant === "raw" ? "p" : Badge;
+const text = computed(() => props.label ?? props.value ?? "");
+const isRaw = computed(() => props.variant === "raw");
+const badgeVariant = computed(() =>
+  props.variant === "raw" ? undefined : props.variant,
+);
 </script>
 
 <template>
-  <WrapTag
+  <span
     v-bind="$attrs"
-    class="max-w-full flex items-center gap-2 cursor-pointer"
-    @click="value && copy(value)"
+    data-slot="copy-tag"
+    :class="cn('inline-flex min-w-0 items-center gap-1', props.class)"
   >
-    <code class="inline-block truncate min-w-0">{{ label ?? value }}</code>
-    <template v-if="label || value">
-      <VSeparator />
-      <Icon v-if="!copied" :as="Copy" />
-      <Icon v-else :as="Check" />
+    <Badge v-if="!isRaw" as="span" :variant="badgeVariant" class="min-w-0">
+      <Text v-if="text" variant="inlineCode" class="truncate">{{ text }}</Text>
+      <EmptyValue v-else />
+    </Badge>
+    <template v-else>
+      <Text v-if="text" variant="inlineCode" class="truncate">{{ text }}</Text>
+      <EmptyValue v-else />
     </template>
-  </WrapTag>
+    <template v-if="value">
+      <VSeparator />
+      <CopyBtn
+        :value="value"
+        :label="copyLabel"
+        :copied-text="copiedText"
+        :failed-text="copyFailedText"
+      />
+    </template>
+  </span>
 </template>

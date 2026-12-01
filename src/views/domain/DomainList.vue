@@ -2,8 +2,7 @@
 import { computed } from "vue";
 import { useDomainStore } from "@/stores/domains";
 import { useDnsCredentialStore } from "@/stores/dnsCredentials";
-import DomainEditor from "./DomainEditor.vue";
-import Button from "@/components/ui/button/Button.vue";
+import { IconBtn } from "@/components/acrux-ui/base";
 import { useConfirmPopover, useFormModel } from "@/components/acrux-ui/actions";
 import { DateFormatter, UUID } from "@/components/acrux-ui/display";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +20,7 @@ import {
 
 const { useAll, useRemoval } = useDomainStore();
 const [items] = useAll();
-const { update } = useFormModel(DomainEditor);
+const { update } = useFormModel(() => import("./DomainEditor.vue"));
 const router = useRouter();
 
 const { useAll: useAllCredentials } = useDnsCredentialStore();
@@ -72,26 +71,28 @@ const removal = useConfirmPopover({
             >
               {{ credentialName(row.dnsCredentialId) }}
             </Badge>
-            <span v-else class="text-zinc-500">未绑定</span>
+            <span v-else class="text-muted-foreground">未绑定</span>
           </TableCell>
-          <TableCell class="text-zinc-400">
+          <TableCell class="text-muted-foreground">
             {{ row.description || "(无)" }}
           </TableCell>
-          <TableCell class="text-zinc-500">
+          <TableCell class="text-muted-foreground">
             <DateFormatter :value="row.updatedAt" format="distance" />
           </TableCell>
           <TableCell @click.stop>
-            <Button variant="ghost" size="icon" @click="update(row.id)">
-              <SquarePen />
-            </Button>
-            <Button
-              variant="ghost"
+            <IconBtn
+              :icon="SquarePen"
+              aria-label="编辑域名"
+              title="编辑域名"
+              @click="update(row.id)"
+            />
+            <IconBtn
+              :icon="Trash2"
               class="text-destructive hover:text-destructive"
-              size="icon"
+              aria-label="删除域名"
+              title="删除域名"
               @click="(e: MouseEvent) => removal.open(e, row.id)"
-            >
-              <Trash2 />
-            </Button>
+            />
           </TableCell>
         </TableRow>
       </TableBody>

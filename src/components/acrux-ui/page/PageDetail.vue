@@ -1,86 +1,130 @@
 <script setup lang="ts">
-import { BackButton } from "@/components/acrux-ui/page";
-import { DataItem, DataView } from "@/components/acrux-ui/display";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import { computed } from "vue";
-import { FileX, RotateCcw } from "@lucide/vue";
-import Button from "@/components/ui/button/Button.vue";
+import type { HTMLAttributes } from "vue";
+import { computed, getCurrentInstance, useAttrs } from "vue";
+import type { RouteLocationRaw } from "vue-router";
+import { RotateCcw } from "@lucide/vue";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import { Text } from "@/components/acrux-ui/base";
+import BackButton from "./BackButton.vue";
+import PageState from "./PageState.vue";
+import { hasPageListener } from "./pageState";
 
-const props = defineProps<{
-  loading?: boolean;
-  error?: unknown;
-  onRetry?: () => void;
+defineOptions({ inheritAttrs: false });
+
+const props = withDefaults(
+  defineProps<{
+    title: string;
+    description?: string;
+    loading?: boolean;
+    error?: unknown;
+    empty?: boolean;
+    class?: HTMLAttributes["class"];
+    backTo?: RouteLocationRaw;
+    backLabel?: string;
+    retryLabel?: string;
+    loadingLabel?: string;
+    emptyTitle?: string;
+    emptyDescription?: string;
+    errorTitle?: string;
+  }>(),
+  {
+    description: undefined,
+    loading: false,
+    error: undefined,
+    empty: false,
+    class: undefined,
+    backTo: undefined,
+    backLabel: undefined,
+    retryLabel: "重试",
+    loadingLabel: "加载中",
+    emptyTitle: "暂无数据",
+    emptyDescription: undefined,
+    errorTitle: "获取失败",
+  },
+);
+
+const emit = defineEmits<{
+  retry: [];
 }>();
 
-const errorMessage = computed(() =>
-  props.error instanceof Error
-    ? props.error.message
-    : String(props.error ?? ""),
-);
+const attrs = useAttrs();
+const instance = getCurrentInstance();
+
+const hasError = computed(() => Boolean(props.error));
+const hasRetry = () => hasPageListener(instance, "retry");
+const stateListeners = () => ({
+  onRetry: hasRetry() ? () => emit("retry") : undefined,
+});
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl px-4 py-8 flex flex-col gap-4">
-    <header>
-      <BackButton />
+  <section
+    v-bind="attrs"
+    data-slot="page-detail"
+    :aria-busy="loading ? 'true' : undefined"
+    :class="
+      cn(
+        'mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 px-4 py-8',
+        props.class,
+      )
+    "
+  >
+    <header data-slot="page-detail-header" class="flex flex-col gap-3">
+      <BackButton class="self-start" :to="backTo" :label="backLabel" />
+      <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div class="min-w-0 flex-1">
+          <Text variant="h1" class="break-words">{{ title }}</Text>
+          <Text v-if="description" variant="lead" class="mt-1 break-words">
+            {{ description }}
+          </Text>
+        </div>
+        <div
+          v-if="$slots.actions || (hasRetry() && !loading && !hasError)"
+          class="flex min-w-0 flex-wrap items-center justify-end gap-2"
+        >
+          <slot name="actions" />
+          <span
+            v-if="$slots.actions && hasRetry() && !loading && !hasError"
+            class="mx-1 h-6 w-px bg-border"
+            aria-hidden="true"
+          />
+          <Button
+            v-if="hasRetry() && !loading && !hasError"
+            variant="secondary"
+            size="icon"
+            :aria-label="retryLabel"
+            :title="retryLabel"
+            @click="emit('retry')"
+          >
+            <RotateCcw aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
     </header>
-    <Card v-if="loading">
-      <CardHeader>
-        <CardTitle>
-          <Skeleton class="w-24 h-4" />
-        </CardTitle>
-        <CardAction>
-          <Skeleton class="w-48 h-8" />
-        </CardAction>
-      </CardHeader>
-      <CardContent>
-        <DataView>
-          <DataItem v-for="i in 5" :key="i">
-            <template #label>
-              <Skeleton class="w-24 h-4" />
-            </template>
-            <template #default>
-              <Skeleton class="w-full h-4" />
-            </template>
-          </DataItem>
-        </DataView>
-      </CardContent>
-    </Card>
-    <Card v-if="!loading && error">
-      <CardContent>
-        <Empty class="py-24 text-ring">
-          <EmptyHeader>
-            <EmptyMedia>
-              <FileX class="size-10" />
-            </EmptyMedia>
-            <EmptyTitle>获取失败</EmptyTitle>
-            <EmptyDescription v-show="errorMessage">
-              <p class="text-sm text-red-500/90">{{ errorMessage }}</p>
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button v-if="onRetry" variant="secondary" @click="onRetry()">
-              <RotateCcw />重试
-            </Button>
-          </EmptyContent>
-        </Empty>
-      </CardContent>
-    </Card>
-    <slot />
-  </main>
+
+    <PageState
+      v-bind="stateListeners()"
+      name="page-detail"
+      :loading="loading"
+      :error="error"
+      :empty="empty"
+      :retry-label="retryLabel"
+      :loading-label="loadingLabel"
+      :empty-title="emptyTitle"
+      :empty-description="emptyDescription"
+      :error-title="errorTitle"
+    >
+      <template v-if="$slots.skeleton" #skeleton>
+        <slot name="skeleton" />
+      </template>
+      <template v-if="$slots.error" #error>
+        <slot name="error" />
+      </template>
+      <template v-if="$slots.empty" #empty>
+        <slot name="empty" />
+      </template>
+      <slot />
+    </PageState>
+  </section>
 </template>

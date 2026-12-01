@@ -1,35 +1,28 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
+import { useRouter } from "vue-router";
 import { PageDetail } from "@/components/acrux-ui/page";
+import { CopyBtn, IconBtn, VSeparator } from "@/components/acrux-ui/base";
 import { RemovalButton, useFormModel } from "@/components/acrux-ui/actions";
 import {
-  CopyBtn,
   DataItem,
   DataView,
   DateFormatter,
   Pem,
   UUID,
-  VSeparator,
 } from "@/components/acrux-ui/display";
 import { useRouteParams } from "@vueuse/router";
 import { useAsyncState, useHonoApi } from "@acrux/core";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { useAcmeAccountStore } from "@/stores/acmeAccounts";
 import { client } from "@/utils/api";
 import { Edit } from "@lucide/vue";
-import AcmeAccountEditor from "./AcmeAccountEditor.vue";
 import { isEab } from "./acme";
 
 const id = useRouteParams<string>("id");
+const router = useRouter();
 const { useRemoval } = useAcmeAccountStore();
-const { update } = useFormModel(AcmeAccountEditor);
+const { update } = useFormModel(() => import("./AcmeAccountEditor.vue"));
 
 const fetchItem = useHonoApi(() =>
   client.api["acme-accounts"][":id"].$get({ param: { id: id.value } }),
@@ -41,31 +34,43 @@ const removal = useRemoval(id);
 
 const showEab = computed(() => isEab(item.value?.acmeUrl));
 
+const onRemoved = () => {
+  void router.push({ name: "acme-accounts" });
+};
+
 watch(id, () => void reload());
 </script>
 
 <template>
   <PageDetail
+    :title="item?.name || 'ACME 账户详情'"
+    :back-to="{ name: 'acme-accounts' }"
+    back-label="返回 ACME 账户"
     :loading="status.loading"
     :error="status.error"
-    :on-retry="reload"
+    :empty="!status.loading && !status.error && !item"
+    @retry="reload"
   >
+    <template #actions>
+      <template v-if="item">
+        <IconBtn
+          :icon="Edit"
+          variant="secondary"
+          aria-label="编辑账户"
+          title="编辑账户"
+          @click="update(item.id)"
+        />
+        <RemovalButton
+          :ctx="removal"
+          message="确定删除此账户？引用它的消费者与证书会解除关联。"
+          trigger-label="删除账户"
+          @removed="onRemoved"
+        />
+      </template>
+    </template>
+
     <template v-if="item">
       <Card>
-        <CardHeader>
-          <CardTitle class="text-base">{{
-            item.name || "ACME 账户详情"
-          }}</CardTitle>
-          <CardAction>
-            <Button variant="secondary" @click="update(item!.id)">
-              <Edit />
-            </Button>
-            <RemovalButton
-              :ctx="removal"
-              confirm="确定删除此账户？引用它的消费者与证书会解除关联。"
-            />
-          </CardAction>
-        </CardHeader>
         <CardContent>
           <DataView>
             <DataItem label="ID">
@@ -88,7 +93,7 @@ watch(id, () => void reload());
                 class="font-mono text-xs break-all"
                 >{{ item.creds.eab.kid }}</code
               >
-              <span v-else class="text-zinc-500">(无)</span>
+              <span v-else class="text-muted-foreground">(无)</span>
               <template v-if="item.creds?.eab?.kid">
                 <VSeparator />
                 <CopyBtn :value="item.creds.eab.kid" />
@@ -100,7 +105,7 @@ watch(id, () => void reload());
                 class="font-mono text-xs break-all"
                 >{{ item.creds.eab.hmacKey }}</code
               >
-              <span v-else class="text-zinc-500">(无)</span>
+              <span v-else class="text-muted-foreground">(无)</span>
               <template v-if="item.creds?.eab?.hmacKey">
                 <VSeparator />
                 <CopyBtn :value="item.creds.eab.hmacKey" />
@@ -112,7 +117,7 @@ watch(id, () => void reload());
                 :value="item.creds.privateKey"
                 copy
               />
-              <span v-else class="text-zinc-500">(无)</span>
+              <span v-else class="text-muted-foreground">(无)</span>
             </DataItem>
             <DataItem label="公钥">
               <Pem
@@ -120,7 +125,7 @@ watch(id, () => void reload());
                 :value="item.creds.publicKey"
                 copy
               />
-              <span v-else class="text-zinc-500">(无)</span>
+              <span v-else class="text-muted-foreground">(无)</span>
             </DataItem>
             <DataItem label="创建时间">
               <DateFormatter :value="item.createdAt" />

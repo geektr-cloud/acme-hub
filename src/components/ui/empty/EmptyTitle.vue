@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from "vue";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 
 const props = defineProps<{
   class?: HTMLAttributes["class"];
@@ -8,10 +8,7 @@ const props = defineProps<{
 </script>
 
 <template>
-  <div
-    data-slot="empty-title"
-    :class="cn('text-sm font-medium cn-font-heading', props.class)"
-  >
+  <div data-slot="empty-title" :class="cn('text-sm font-medium', props.class)">
     <slot />
   </div>
 </template>

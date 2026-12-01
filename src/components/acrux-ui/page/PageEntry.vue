@@ -1,126 +1,147 @@
 <script setup lang="ts">
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import { computed, useSlots } from "vue";
-import { File, FileX, Plus, RotateCcw } from "@lucide/vue";
-import Button from "@/components/ui/button/Button.vue";
-import Spinner from "@/components/ui/spinner/Spinner.vue";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import type { HTMLAttributes } from "vue";
+import { computed, getCurrentInstance, useAttrs } from "vue";
+import { Plus, RotateCcw } from "@lucide/vue";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import { Text } from "@/components/acrux-ui/base";
+import PageState from "./PageState.vue";
+import { hasPageListener } from "./pageState";
 
-const props = defineProps<{
-  title: string;
-  description?: string;
-  loading?: boolean;
-  error?: unknown;
-  items?: unknown[] | null;
-  onRetry?: () => void;
-  onCreate?: () => void;
+defineOptions({ inheritAttrs: false });
+
+const props = withDefaults(
+  defineProps<{
+    title: string;
+    description?: string;
+    loading?: boolean;
+    error?: unknown;
+    items?: unknown[] | null;
+    class?: HTMLAttributes["class"];
+    createLabel?: string;
+    refreshLabel?: string;
+    retryLabel?: string;
+    loadingLabel?: string;
+    emptyTitle?: string;
+    emptyDescription?: string;
+    errorTitle?: string;
+  }>(),
+  {
+    description: undefined,
+    loading: false,
+    error: undefined,
+    items: undefined,
+    class: undefined,
+    createLabel: "新建",
+    refreshLabel: "刷新",
+    retryLabel: "重试",
+    loadingLabel: "加载中",
+    emptyTitle: "暂无数据",
+    emptyDescription: undefined,
+    errorTitle: "获取失败",
+  },
+);
+
+const emit = defineEmits<{
+  create: [];
+  retry: [];
 }>();
 
-const slots = useSlots();
-const errorMessage = computed(() =>
-  props.error instanceof Error
-    ? props.error.message
-    : String(props.error ?? ""),
-);
+const attrs = useAttrs();
+const instance = getCurrentInstance();
+
+const hasError = computed(() => Boolean(props.error));
+const isEmpty = computed(() => props.items?.length === 0);
+const hasCreate = () => hasPageListener(instance, "create");
+const hasRetry = () => hasPageListener(instance, "retry");
+const stateListeners = () => ({
+  onCreate: hasCreate() ? () => emit("create") : undefined,
+  onRetry: hasRetry() ? () => emit("retry") : undefined,
+});
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl px-4 py-8 flex flex-col gap-4">
-    <header class="flex items-center justify-between">
-      <div>
-        <h1 class="text-2xl font-semibold">
-          {{ title }}
-        </h1>
-        <p class="mt-1 text-sm text-zinc-500" v-if="description">
+  <section
+    v-bind="attrs"
+    data-slot="page-entry"
+    :aria-busy="loading ? 'true' : undefined"
+    :class="
+      cn(
+        'mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 px-4 py-8',
+        props.class,
+      )
+    "
+  >
+    <header
+      data-slot="page-entry-header"
+      class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2"
+    >
+      <div class="min-w-0 flex-1">
+        <Text variant="h1" class="break-words">{{ title }}</Text>
+        <Text v-if="description" variant="lead" class="mt-1 break-words">
           {{ description }}
-        </p>
+        </Text>
       </div>
-      <div class="flex items-center gap-2">
-        <slot name="actions"></slot>
-        <div
-          v-if="slots.actions"
-          class="bg-border mx-1 h-6 w-px"
+      <div
+        v-if="
+          $slots.actions || hasCreate() || (hasRetry() && !loading && !hasError)
+        "
+        class="flex min-w-0 flex-wrap items-center justify-end gap-2"
+      >
+        <slot name="actions" />
+        <span
+          v-if="
+            $slots.actions &&
+            (hasCreate() || (hasRetry() && !loading && !hasError))
+          "
+          class="mx-1 h-6 w-px bg-border"
           aria-hidden="true"
-        ></div>
+        />
         <Button
-          v-if="onRetry"
+          v-if="hasRetry() && !loading && !hasError"
           variant="secondary"
-          aria-label="刷新"
-          @click="onRetry()"
+          size="icon"
+          :aria-label="refreshLabel"
+          :title="refreshLabel"
+          @click="emit('retry')"
         >
-          <Spinner v-if="loading" />
-          <RotateCcw v-else />
+          <RotateCcw aria-hidden="true" />
         </Button>
         <Button
-          v-if="onCreate"
-          variant="default"
-          aria-label="新建"
-          @click="onCreate()"
+          v-if="hasCreate()"
+          size="icon"
+          :aria-label="createLabel"
+          :title="createLabel"
+          @click="emit('create')"
         >
-          <Plus />
+          <Plus aria-hidden="true" />
         </Button>
       </div>
     </header>
-    <Table v-if="loading">
-      <TableHeader>
-        <TableRow>
-          <TableHead v-for="i in 4" :key="i">
-            <Skeleton class="h-4 w-24" />
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        <TableRow v-for="i in 4" :key="i">
-          <TableCell v-for="j in 4" :key="j">
-            <Skeleton class="h-4 w-36" />
-          </TableCell>
-        </TableRow>
-      </TableBody>
-    </Table>
-    <Empty v-if="!loading && error" class="py-24 text-ring">
-      <EmptyHeader>
-        <EmptyMedia>
-          <FileX class="size-10" />
-        </EmptyMedia>
-        <EmptyTitle>获取失败</EmptyTitle>
-        <EmptyDescription v-show="errorMessage">
-          <p class="text-sm text-red-500/90">{{ errorMessage }}</p>
-        </EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent>
-        <Button v-if="onRetry" variant="secondary" @click="onRetry()">
-          <RotateCcw />重试
-        </Button>
-      </EmptyContent>
-    </Empty>
-    <Empty v-if="!loading && items?.length === 0" class="py-24 text-ring">
-      <EmptyHeader>
-        <EmptyMedia>
-          <File class="size-10" />
-        </EmptyMedia>
-        <EmptyTitle>暂无数据</EmptyTitle>
-      </EmptyHeader>
-      <EmptyContent>
-        <Button v-if="onCreate" variant="secondary" @click="onCreate()">
-          <Plus />新建
-        </Button>
-      </EmptyContent>
-    </Empty>
-    <slot />
-  </main>
+
+    <PageState
+      v-bind="stateListeners()"
+      name="page-entry"
+      :loading="loading"
+      :error="error"
+      :empty="isEmpty"
+      :create-label="createLabel"
+      :retry-label="retryLabel"
+      :loading-label="loadingLabel"
+      :empty-title="emptyTitle"
+      :empty-description="emptyDescription"
+      :error-title="errorTitle"
+    >
+      <template v-if="$slots.skeleton" #skeleton>
+        <slot name="skeleton" />
+      </template>
+      <template v-if="$slots.error" #error>
+        <slot name="error" />
+      </template>
+      <template v-if="$slots.empty" #empty>
+        <slot name="empty" />
+      </template>
+      <slot />
+    </PageState>
+  </section>
 </template>

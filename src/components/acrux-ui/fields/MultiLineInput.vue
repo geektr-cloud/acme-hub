@@ -1,97 +1,154 @@
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
+import { nextTick, ref, useId, watch, type HTMLAttributes } from "vue";
+import { Plus, X } from "@lucide/vue";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { IconBtn } from "@/components/acrux-ui/base";
-import { Plus, X } from "@lucide/vue";
+import { cn } from "cn";
+
+defineOptions({ name: "MultiLineInput" });
 
 const props = withDefaults(
   defineProps<{
-    modelValue?: string[];
     placeholder?: string;
     addText?: string;
+    rowLabel?: (index: number) => string;
+    removeLabel?: (index: number) => string;
     disabled?: boolean;
+    class?: HTMLAttributes["class"];
   }>(),
   {
-    modelValue: () => [],
     placeholder: "",
     addText: "添加",
+    rowLabel: (index: number) => `第 ${index + 1} 行`,
+    removeLabel: (index: number) => `删除第 ${index + 1} 行`,
     disabled: false,
+    class: undefined,
   },
 );
 
-const emit = defineEmits<{
-  (e: "update:modelValue", payload: string[]): void;
-}>();
-const rowRefs = ref<Array<HTMLDivElement | null>>([]);
+const model = defineModel<string[]>({ default: () => [] });
 
-const updateValue = (next: string[]) => emit("update:modelValue", next);
+type Row = { id: string; value: string };
+
+const uid = useId();
+let sequence = 0;
+const nextId = () => `${uid}-row-${++sequence}`;
+const rows = ref<Row[]>([]);
+const rowRefs = new Map<string, HTMLDivElement>();
+
+const setRowRef = (id: string, el: unknown) => {
+  const node = el as HTMLDivElement | null;
+  if (node) rowRefs.set(id, node);
+  else rowRefs.delete(id);
+};
+
+watch(
+  model,
+  (values) => {
+    if (
+      values.length === rows.value.length &&
+      values.every((value, index) => value === rows.value[index]?.value)
+    ) {
+      return;
+    }
+    rows.value = values.map((value, index) => ({
+      id: rows.value[index]?.id ?? nextId(),
+      value,
+    }));
+  },
+  { immediate: true },
+);
+
+const commit = (next: Row[]) => {
+  rows.value = next;
+  model.value = next.map((row) => row.value);
+};
 
 const addLine = () => {
-  updateValue([...props.modelValue, ""]);
+  commit([...rows.value, { id: nextId(), value: "" }]);
 };
 
 const removeLine = (index: number) => {
-  const next = [...props.modelValue];
-  next.splice(index, 1);
-  updateValue(next);
+  commit(rows.value.filter((_, rowIndex) => rowIndex !== index));
 };
 
 const setLine = (index: number, value: string | number) => {
-  const next = [...props.modelValue];
-  next[index] = String(value);
-  updateValue(next);
+  commit(
+    rows.value.map((row, rowIndex) =>
+      rowIndex === index ? { ...row, value: String(value) } : row,
+    ),
+  );
 };
 
-const focusInput = async (index: number, moveCaretToEnd = false) => {
+const focusInput = async (id: string, moveCaretToEnd = false) => {
   await nextTick();
-  const input = rowRefs.value[index]?.querySelector("input");
+  const input = rowRefs.get(id)?.querySelector("input");
   if (!input) return;
   input.focus();
   if (moveCaretToEnd) {
-    const pos = input.value.length;
-    input.setSelectionRange(pos, pos);
+    const position = input.value.length;
+    input.setSelectionRange(position, position);
   }
 };
 
 const insertAfter = (index: number) => {
-  const next = [...props.modelValue];
-  next.splice(index + 1, 0, "");
-  updateValue(next);
-  void focusInput(index + 1);
+  const row: Row = { id: nextId(), value: "" };
+  commit([
+    ...rows.value.slice(0, index + 1),
+    row,
+    ...rows.value.slice(index + 1),
+  ]);
+  void focusInput(row.id);
+};
+
+const onEnter = (index: number, event: KeyboardEvent) => {
+  if (event.isComposing) return;
+  event.preventDefault();
+  insertAfter(index);
 };
 
 const onBackspace = (index: number, event: KeyboardEvent) => {
+  if (event.isComposing) return;
   const target = event.target as HTMLInputElement | null;
   if (!target || target.value.length > 0 || index <= 0) return;
   event.preventDefault();
-  const next = [...props.modelValue];
-  next.splice(index, 1);
-  updateValue(next);
-  void focusInput(index - 1, true);
+  const previous = rows.value[index - 1];
+  commit(rows.value.filter((_, rowIndex) => rowIndex !== index));
+  if (previous) void focusInput(previous.id, true);
 };
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
+  <div
+    data-slot="multi-line-input"
+    :class="cn('flex flex-col gap-2', props.class)"
+  >
     <div
-      v-for="(_, index) in modelValue"
-      :key="index"
-      :ref="(el) => (rowRefs[index] = el as HTMLDivElement | null)"
-      class="flex items-center gap-2"
+      v-for="(row, index) in rows"
+      :key="row.id"
+      :ref="(el) => setRowRef(row.id, el)"
+      data-slot="multi-line-input-row"
+      class="flex min-w-0 items-center gap-2"
     >
       <Input
-        :model-value="modelValue[index]"
+        :id="row.id"
+        :model-value="row.value"
         :placeholder="placeholder"
         :disabled="disabled"
-        class="flex-1"
+        :aria-label="props.rowLabel(index)"
+        class="min-w-0 flex-1"
         @update:model-value="(value) => setLine(index, value)"
-        @keydown.enter.prevent="insertAfter(index)"
+        @keydown.enter="onEnter(index, $event)"
         @keydown.backspace="onBackspace(index, $event)"
       />
       <IconBtn
-        :as="X"
-        class="text-destructive hover:text-destructive"
+        :icon="X"
+        type="button"
+        size="icon-xs"
+        class="shrink-0 text-destructive hover:text-destructive"
+        :aria-label="props.removeLabel(index)"
+        :title="props.removeLabel(index)"
         :disabled="disabled"
         @click="removeLine(index)"
       />
@@ -105,7 +162,7 @@ const onBackspace = (index: number, event: KeyboardEvent) => {
       :disabled="disabled"
       @click="addLine"
     >
-      <Plus class="size-4" />
+      <Plus class="size-4" aria-hidden="true" />
       {{ addText }}
     </Button>
   </div>

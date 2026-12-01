@@ -1,40 +1,61 @@
+import type { HTMLAttributes } from "vue";
 import { defineComponent, h } from "vue";
-import { Separator } from "@/components/ui/separator";
+import { cn } from "cn";
 
 export const DataView = defineComponent({
   name: "DataView",
-  setup(_, { slots }) {
-    return () =>
-      h("dl", { class: "divide-y divide-zinc-800" }, slots.default?.());
+  inheritAttrs: false,
+  setup(_, { slots, attrs }) {
+    return () => {
+      const { class: className, ...rest } = attrs;
+      return h(
+        "dl",
+        {
+          ...rest,
+          "data-slot": "data-view",
+          class: cn(
+            "divide-border divide-y text-xs",
+            className as HTMLAttributes["class"],
+          ),
+        },
+        slots.default?.(),
+      );
+    };
   },
 });
 
 export const DataItem = defineComponent({
   name: "DataItem",
+  inheritAttrs: false,
   props: {
-    label: { type: String, required: false, default: "" },
+    label: { type: String, default: "" },
   },
-  setup(props, { slots }) {
+  setup(props, { slots, attrs }) {
     return () => {
-      return h("div", { class: "flex gap-2 py-2 text-sm" }, [
-        h(
-          "dt",
-          { class: "w-24 shrink-0 text-zinc-400" },
-          slots.label?.() ?? props.label,
-        ),
-        h(
-          "dd",
-          { class: "min-w-0 flex-1 text-zinc-200 flex items-center gap-2" },
-          slots.default?.(),
-        ),
-      ]);
+      const { class: className, ...rest } = attrs;
+      return h(
+        "div",
+        {
+          ...rest,
+          "data-slot": "data-item",
+          class: cn(
+            "flex gap-2 py-2 leading-6",
+            className as HTMLAttributes["class"],
+          ),
+        },
+        [
+          h(
+            "dt",
+            { class: "text-muted-foreground w-24 shrink-0 self-start" },
+            slots.label?.() ?? props.label,
+          ),
+          h(
+            "dd",
+            { class: "text-foreground flex min-w-0 flex-1 items-center gap-2" },
+            slots.default?.(),
+          ),
+        ],
+      );
     };
-  },
-});
-
-export const VSeparator = defineComponent({
-  name: "VSeparator",
-  setup() {
-    return () => h(Separator, { orientation: "vertical" });
   },
 });

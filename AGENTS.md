@@ -22,13 +22,16 @@ acme-hub **消费**以下来自 acrux 的能力，但**不拥有、不修改**�
 
 - `@acrux/core` — 前端集合 / 异步抽象层（`useCachedCollection`、`useHonoApi`、`useAsyncState`、`useValidation`）。
 - `@acrux/server` — 后端路由工厂（`createCrudRoutes` 等）+ HTTP/校验辅助（`HttpErr`、`ErrorHandler`、`paramId`、`validJson`）。
-- `@/components/acrux-ui/**`（display / fields / page / actions 四组）— 通过 `shadcn-vue add @acrux/<item>` 从 registry 安装的**源码副本**。
+- `@acrux/auth` — 唯一认证协议层。SPA 的 Passkey / PubKey helpers 与 `PubKeyClient` 只从包根入口值导入，公开纯类型也只从根入口导入；Worker 只从 `@acrux/auth/server` 值导入 `createAuthSession`、`createPasskeyRoutes`、`createPubKeyPasskeyRoutes`、`createPubKeyResolver`。禁止 SPA 值导入 server 入口，否则会把 Hono / OpenPGP / Worker 依赖拖进前端。acme-hub 只负责 D1 持久化、凭据状态门禁与协议组装，不在本仓库 fork WebAuthn、PGP 或 session 协议。
+- `@/components/acrux-ui/**`（base / display / fields / page / actions 五组）— 通过 `shadcn-vue add @acrux/<item>` 从 registry 安装的**源码副本**。
 
 含义：
 
 - 需要调整 acrux 的能力（新增 hook、改工厂签名、改 acrux-ui 组件行为）时，**不要在本项目里 fork 或硬改**。先确认能否用现有 API 组合解决；确实需要改 acrux 本身，就**停下来告诉用户**（这超出 acme-hub 范围，需在 acrux 项目里处理），别在本目录绕过。
 - `src/components/acrux-ui/**` 是安装来的源码副本，shadcn 模型允许装后本地微调；但**优先把它们当作上游组件**，能不改就不改，要改也只做本项目必需的小适配，并在交付时说明改了什么（方便日后 registry 升级时对账）。
 - `src/components/ui/**` 是本项目自己的 shadcn 基础组件，可自由增改。
+- 升级 acrux-ui 只能重新执行 `npx shadcn-vue add @acrux/<item>`（或按 registry 对照手动合并受影响文件）。本仓库不保留发布 manifest 或 `registry:build` 脚本；上层工作区的 `registry:build` / `sync:acrux-ui` 是发布与本地上游同步工具，会重建 registry 产物或覆盖本地源码，**不能当作消费端升级方式**。
+- acme-hub 目前因 `@acrux/*` 未发布而临时被上层 pnpm workspace 以 `workspace:*` 收录。这只是源码依赖安排：acme-hub 仍是独立仓库、独立项目，构建 / 部署 / 提交都在本目录进行，不要把上层工作区的规则或 `pnpm -r` 当成 acme-hub 的发布流程。
 
 ## ACME 协议栈
 
@@ -62,9 +65,25 @@ acme-hub **消费**以下来自 acrux 的能力，但**不拥有、不修改**�
 
 `server/index.ts` 导出 Hono `app`（+ `AppType` 供前端 RPC）。在 `/api/{auth,acme-accounts,consumers,certificates,dns-credentials,domains,settings,logs}` 挂载管理路由模块，`/pki/v1` 挂对外证书端点（脱离 `/api`），最后 `app.get("/*", ...)` 用 `env.ASSETS` 提供 SPA。错误经 `ErrorHandler`（来自 `@acrux/server`）序列化为 `{ status, error }`。
 
-### Auth gate
+### 鉴权（`server/core/auth/`）
 
-所有 `/api/*` 走签名 cookie 中间件 `server/middlewares/auth.ts`，一个例外：`/api/auth/*`（登录本身）。对外 PKI 端点挂在 `/pki/v1`（**不在 `/api` 下**），天然不经此中间件，自带 Bearer token 认证。登录 `POST /api/auth/login` 比对 `getAdminPassword()`（settings 可覆盖，空回退 `env.API_TOKEN`），用 `env.API_TOKEN` HMAC 签发 HttpOnly cookie（签名密钥恒为 `env.API_TOKEN`，与登录口令解耦）。前端 `rpc()` 拦截 401 → 跳 `/login?next=`。
+管理端只有固定管理员 `root`，唯一登录方式是 Passkey；无凭据时的 bootstrap 与已登录后的凭据添加都由受信 PGP 私钥授权。`@acrux/auth` 仍是唯一协议层，acme-hub 只负责 D1 持久化、状态门禁与协议组装。当前决策见 [ADR 0006](docs/adr/0006-passkey-metadata.md)（**Amends** [ADR 0005](docs/adr/0005-multi-passkey-management.md)，不是全量替代），[ADR 0004](docs/adr/0004-passkey-pgp-bootstrap.md) 仅保留历史。不得恢复 `API_TOKEN`、userpass / `admin_password`、Cloudflare Access OIDC 或其 env。
+
+- **Session**：`createAuthSession` 的签名密钥来自内部 Setting `auth_session_secret`，cookie 只存 opaque identity `passkey:root`，不存 WebAuthn assertion、PGP 签名或私钥。secret 初始化与缓存规则见「全局配置」。
+- **凭据集合**：legacy `passkey_credential` 继续有效，新凭据分别存为内部 Setting `passkey_credential:<id>`。每次认证都从 D1 构造新的内存 store，新增 / 删除跨 isolate 生效，无需重启；任一记录损坏都 fail closed。
+- **认证与元数据分离**：认证 value 始终保持 `{id,public_key}`；登记元数据与可空名称另存 sidecar `passkey_credential_meta:<id>`。sidecar 不参与认证集合解析，损坏或缺失只让管理展示降级，不影响登录。legacy 凭据没有登记快照，元数据字段显示 unknown。
+- **未配置 bootstrap**：没有任何凭据时，登录页只提供匿名 WebAuthn + 受信 PGP 授权流程。首个 bootstrap 不展示名称输入；注册成功不写 session，再用新 Passkey 完成 login verify 才写 session。
+- **已配置门禁与添加**：登录页只有 Passkey 按钮；设置页在有效管理 session 下可继续通过 WebAuthn + PGP 添加。匿名 register 端点关闭，匿名访问 `/api/auth/pubkey/*` 显式返回 JSON 401（不是旧方案的 404），不能落到 HTML 200 的 SPA fallback。
+- **登记一致性**：PGP 路由只用 staging store，D1 写入成功才算登记成功。同 id 同 public key 幂等，同 id 不同 public key 拒绝冲突；不能沿用全局 insert-only 或让 staging 状态污染真实认证集合。
+- **PGP keys 解析**：`GET /api/auth/pubkey/keys` 等待当前 per-isolate singleflight Promise 完成后返回真实结果或错误；失败后结束本次 singleflight，后续请求可重试。不得返回中间 `loading` 让前端卡住。
+- **登记元数据范围**：只在登记时快照 `aaguid` / `fmt` / `counter` / `transports` / `backup_eligible`（BE）/ `backed_up`（BS）/ `device_type`。`name` 是 sidecar 的独立可空字段，可之后通过 `PATCH /api/settings/passkeys/:id` 重命名或清空，不属于 Registration Metadata。
+- **信任与留存边界**：元数据只用于展示，不经 PGP 签名，不作为安全策略输入。`fmt` 为 `none`（attestation none）时，AAGUID / BE / BS / counter 不能作为厂商可信证明；C-MDS 命中也不提升其信任等级。不保存 raw attestation、`clientDataJSON`、extensions、IP 或 UA。
+- **C-MDS 第二跳**：由服务端按需获取并做 per-isolate 缓存，5 秒超时或失败即回退；浏览器不直接请求第三方。只以已持久化的 AAGUID 派生厂商、型号与 icon，不持久化这些派生值；映射缺失或失败时显示 unknown 与通用图标。
+- **凭据管理**：`GET /api/settings/passkeys`、`PATCH /api/settings/passkeys/:id` 与 `DELETE /api/settings/passkeys/:id` 受管理 session 保护；PATCH 只修改 Display Name。允许删除任何凭据，包括最后一把；最后删除保留当前 session、不得自动 logout，并警告退出或 session 失效后必须重新 PGP bootstrap。
+- **授权范围**：所有管理端 `/api/*` 方法（含 `GET` / `HEAD`）都必须有有效 session；`/api/auth/*` 只允许最小必要的匿名登录、状态与无凭据 bootstrap 端点，不能整组无差别公开。**不采用** kitchen-sink 的匿名只读模型。
+- **对外 PKI 不变**：`/pki/v1` 不在 `/api` 下，继续用 consumer Bearer token（`requireConsumer`），与 session 无关；CLI / Caddy / Kubernetes integrations 不变。
+- **PUBLIC_ORIGIN 必须显式**：本地 `http://localhost:5173`，生产 `https://acme.geektr.cloud`。允许尾斜杠，使用前按 origin 规范化。用于 WebAuthn / PGP 同源校验与 `expectedOrigin`；Vite 下 Worker 看到的 origin 可能丢端口，不能依赖请求 origin。
+- **升级与恢复**：旧 `API_TOKEN` / OIDC cookie 全部失效。仍有有效 session 时可在设置页恢复凭据；所有 Passkey 丢失且无可用 session、但 D1 仍有记录时，须删除 legacy 与所有 `passkey_credential:<id>` 行，再用受信 PGP 私钥 bootstrap，无需重启。生产仍需 HTTPS / localhost Secure Context 与边缘限流。
 
 **新建对外暴露的 endpoint 时**：管理端 endpoint 放 `/api/*`（自动受 auth 保护）；有意做成公开接口的，放 `/api` 之外（如 `/pki/v1`）并自带 Bearer 认证，必须显式说明并确认。
 
@@ -88,9 +107,9 @@ acme-hub **消费**以下来自 acrux 的能力，但**不拥有、不修改**�
 - **签发**：`issue.ts` `runAcme` 包 `@geektr/acme-dns01` 的 `client.auto`，challenge create/remove 走 DNS client。
 - **SSE 事件契约（公开）**：`schema.ts` `CertEvent` 联合类型，`started` / `decision`(mode: reuse|renew|issue) / `challenge`(status: preparing|ready|cleaning) / `issued` / `completed` / `failed`。**刻意不含**内部运维信息（DNS 凭据名、provider、内部 zone 名、ACME 账户标识、certificateId）——这是对外稳定契约，扩展时勿泄露内部细节。`message`/`reason` 英文。
 
-### 定时续期（Cron + 预约窗口调度）
+### 定时续期与日志清理（Cron + 预约窗口调度）
 
-除 pull 触发（消费者调 `/pki/v1/certificates/issue` 时按 `decide()` 顺带续期）外，还有主动定时续期。Cron Trigger（`wrangler.jsonc` `triggers.crons`，`0 */3 * * *`，每 3 小时，对齐 Let's Encrypt 3h 速率窗口）→ `server/index.ts` 的 `scheduled` handler `ctx.waitUntil(scanAndRenew())`。纯 D1 + `ctx.waitUntil`，无 Queue/DO/Workflow。
+除 pull 触发（消费者调 `/pki/v1/certificates/issue` 时按 `decide()` 顺带续期）外，还有主动定时续期。Cron Trigger（`wrangler.jsonc` `triggers.crons`，`0 */3 * * *`，每 3 小时，对齐 Let's Encrypt 3h 速率窗口）→ `server/index.ts` 的 `scheduled` handler 通过 `ctx.waitUntil` 执行 `scanAndRenew()`，并按 `log_retention_days` 清理过期 `ConsumerLog`。纯 D1 + `ctx.waitUntil`，无 Queue/DO/Workflow；日志清理不改变续期调度或 `/pki/v1` 契约。
 
 - **预约窗口调度**（`server/core/pki/schedule.ts`，纯函数、有单测）：负载均衡在**签发时**做，非 cron 事后现算。每天切 8 个 3h 窗口（UTC 起点 `00:00/03:00/…/21:00`，全 UTC）。`windowStart(t)` floor 归一；`pickSlot(理论renewAt, load)` 从理论时点所在窗口**倒序**（往早）遍历前 7 天（`LOOKBACK_WINDOWS=56`）挑负载最小窗口，平局取最晚（最靠近理论时点）。只向早移 → 续得更早、离过期更远。
 - **唯一写入点**：`certificates.renewAt`（窗口对齐 ISO 时间戳，nullable，有 `Certificate_renewAt_idx` 索引）**只在 `runIssue` 落库那步计算 + 写入**（`loadWindowOccupancy` 查窗口占用 → `pickSlot`）。pull 与 cron 共用此路径 → 两条路自动一致；pull 提前续期后 `renewAt` 自动刷新到未来窗口。**严禁在别处重算 `renewAt`**（否则续过的行窗口停在过去，cron 反复重挑）。
@@ -101,13 +120,16 @@ acme-hub **消费**以下来自 acrux 的能力，但**不拥有、不修改**�
 
 ### 全局配置（`server/core/settings/`）
 
-KV 配置表 `Setting`（`key` 主键 + `value`），DB 只存**被显式覆盖**的值，空/无记录 = 未设置。业务侧读取时套默认值（分层：settings 覆盖 → 默认）。这样页面忠实反映"是否覆盖了默认"，业务侧永远有可用值。管理端 `GET/PUT /api/settings`（受 auth 保护）。
+KV 配置表 `Setting`（`key` 主键 + `value`）同时保存公开业务配置与认证内部状态。公开业务配置只存**被显式覆盖**的值，空/无记录 = 未设置；读取时套默认值（settings 覆盖 → 默认），页面忠实反映是否覆盖默认。管理端 `GET/PUT /api/settings` 受 auth 保护，且只能读写公开已知 key。
 
-- 目录**非标准三件套**：`schema.ts`（已知 key 常量 `KEYS` + zod 对象 schema，key-value 表不与 API 对象 1:1，故**不做 `assert<Equals>` 行漂移断言**）+ `service.ts`（读写 + 分层默认，server-only）+ `routes.ts`（手写 `new Hono()`，非 CRUD）+ `index.ts`（`export * as setting from "./schema"`）。
-- 已知 key：`renew_window_ratio`（默认 `pki/config.ts` `DEFAULT_RENEW_RATIO = 0.66`，`getRenewWindowRatio()` 校验 finite/>0/<1 才用，否则回退）、`admin_password`（默认 `env.API_TOKEN`，`getAdminPassword()` 空则回退）。
+- 目录**非标准三件套**：`schema.ts`（公开已知 key 常量 `KEYS` + zod 对象 schema，key-value 表不与 API 对象 1:1，故**不做 `assert<Equals>` 行漂移断言**）+ `service.ts`（读写 + 分层默认，server-only）+ `routes.ts`（手写 `new Hono()`，非 CRUD）+ `index.ts`（`export * as setting from "./schema"`）。
+- 公开已知 key `renew_window_ratio`：默认 `pki/config.ts` `DEFAULT_RENEW_RATIO = 0.66`，`getRenewWindowRatio()` 校验 finite/>0/<1 才用，否则回退。
+- 公开已知 key `log_retention_days`：默认 30 天；空 / 非法回退 30，仅接受正整数且上限 3650。现有每 3 小时 cron 按它清理过期 `ConsumerLog`。
+- 内部凭据 key：legacy `passkey_credential` 与每个新凭据的 `passkey_credential:<id>`，均保存单行 JSON `{id,public_key}`；每次认证从 D1 读取完整集合，不使用全局 insert-only 或 per-isolate 权威缓存。
+- 内部元数据 sidecar：`passkey_credential_meta:<id>` 保存登记快照与可空 Display Name，和认证 value 分离；它只服务管理展示，损坏或缺失不得影响登录。
+- 内部 key `auth_session_secret`：随机 32 字节，insert conflict 后 select 数据库权威值并做 per-isolate 缓存；session 签名使用此值，不依赖 env secret。轮换需 D1 操作并重启 / 部署，现有 session 全部失效。
+- 所有内部认证 key（含动态 `passkey_credential:<id>` 与 `passkey_credential_meta:<id>` 前缀）都**不进入公开 `KEYS`**，不被通用 `GET/PUT /api/settings` 回显或修改，不写日志；复用现有 `Setting` 表，无需新表或迁移。
 - **默认值单一来源**：`DEFAULT_RENEW_RATIO` 只在 `pki/config.ts` 定义，`settings/service.ts` import 复用，勿再本地复制。
-- **登录口令 vs cookie 密钥解耦**：`auth/routes.ts` 登录比对 `getAdminPassword()`（可被 settings 覆盖），但签名 cookie 的 HMAC 密钥**仍恒用 `env.API_TOKEN`** 不变。
-- **安全取舍**：`GET /api/settings` 会把 `admin_password` 原样回显（整个 `/api` 已在 auth 后、单管理员内部工具，接受此取舍；前端用 password 输入框呈现）。**切勿把 `admin_password` 写进任何日志。**
 
 ### 消费者操作日志（`server/core/logs/`）
 
@@ -116,6 +138,7 @@ KV 配置表 `Setting`（`key` 主键 + `value`），DB 只存**被显式覆盖*
 - 目录**非标准三件套**：`schema.ts`（列表项 zod，含 join 出的 `consumerName`）+ `service.ts`（`recordLog` 追加 + `listLogs` offset 分页 join `consumers` 富化）+ `routes.ts`（手写只读列表，`clampLimit`）+ `index.ts`（`export * as log`）。**不套 CRUD 工厂**（工厂强制 create/upsert schema，read-only 不合适）。
 - **记录点 = 两个 `/pki/v1` 端点**（`pki/routes.ts` handler 内，用 `c.executionCtx.waitUntil(recordLog(...))` 异步写，不阻塞主响应、失败不影响 PKI 主流程）：`GET /pki/v1/certificates` → `certificate.list`；`POST /pki/v1/certificates/issue` → `certificate.issue`（description 含域名）。`lookup` 不记录。
 - consumer 可能已删 → `listLogs` leftJoin 得 `consumerName = null`，前端显示"（已删除）"不报错。
+- **保留与清理**：`log_retention_days` 控制保留天数，现有每 3 小时 cron 删除过期行；`ConsumerLog_createdAt_idx` 支撑清理查询，由对应 Drizzle 迁移生成。只影响 `ConsumerLog`，不改变日志记录点或 PKI 行为。
 
 ### 每实体三件套（`server/core/<entity>/`）
 
@@ -161,15 +184,23 @@ export const certificateRoutes = createCrudRoutes({
 
 ```ts
 export const acmeAccountRoutes = createCrudRoutes({
-  db, table: schema.acmeAccounts,
-  create: acmeAccountSchema.create.body, upsert: acmeAccountSchema.upsert.body,
+  db,
+  table: schema.acmeAccounts,
+  create: acmeAccountSchema.create.body,
+  upsert: acmeAccountSchema.upsert.body,
   notFound: "ACME account not found",
   orderBy: (t) => [desc(t.createdAt)],
   beforeCreate: async (data) => ({ creds: await ensureRegistered(data) }),
   beforeUpdate: async (_id, data) => ({ creds: await ensureRegistered(data) }),
   beforeDelete: async (id, db) => {
-    await db.update(schema.consumers).set({ acmeAccountId: null }).where(eq(schema.consumers.acmeAccountId, id));
-    await db.update(schema.certificates).set({ acmeAccountId: null }).where(eq(schema.certificates.acmeAccountId, id));
+    await db
+      .update(schema.consumers)
+      .set({ acmeAccountId: null })
+      .where(eq(schema.consumers.acmeAccountId, id));
+    await db
+      .update(schema.certificates)
+      .set({ acmeAccountId: null })
+      .where(eq(schema.certificates.acmeAccountId, id));
   },
 });
 ```
@@ -182,7 +213,10 @@ export const acmeAccountRoutes = createCrudRoutes({
 - 别名：`@/*` → `src/*`，`@server/*` → `server/*`。**`src/` 里只能 `import type` from `@server/*`**，值导入会把 `cloudflare:workers` 拖进 SPA bundle。
 - API：`client = hc<AppType>("/")`（`@/utils/api`），调用包一层 `useHonoApi`。
 - 实体类型从 `@server/core/<entity>` namespace 取（`<entity>.<Entity>`、`<entity>.upsert.body`、`<entity>.newItem`）。
-- 路由守卫查 `useAuthStore().authenticated`，未登录跳 `/login?next=`。
+- 路由守卫查 `useAuthStore().authenticated`，未登录跳 `/login?next=`。`rpc()` 遇 401 也跳 `/login?next=`。
+- 登录页只从 `@acrux/auth` 根入口使用 Passkey / PubKey helpers 与 `PubKeyClient`，不复制 WebAuthn / PGP 协议。无凭据时只展示 PGP 授权 bootstrap，首个 bootstrap 不展示名称输入；注册成功不写 session，随后 login verify 才建立 `passkey:root` session。已有凭据时登录页只提供 Passkey 登录，设置页负责 session 保护下的添加、列表、重命名与删除；删除最后一把时保留当前 session 并展示恢复警告。
+- 设置页使用“通用”与“Passkey”页内 tabs，默认“通用”；隐藏 panel 保持挂载，切 tab 不卸载或重置内容。Passkey 专用展示组件默认呈现名称、厂商与型号等易读信息，Eye 按钮展开全部登记字段；unknown 与通用图标是正常降级状态，不是认证错误。
+- 实体 Editor 用 `@/components/acrux-ui/actions` 的 `FormShell` 承载原生提交、`issues.validate`、`submit` 与保存状态，只有成功才发出 `close`；保存失败留在表单并用 display 组的 `Notice` 展示。表单宽度用 `w-full max-w-2xl`，不要恢复固定 `w-2xl`。
 
 ### Store（`src/stores/<entity>.ts`，一行式）
 
@@ -247,10 +281,12 @@ SQLite 注意：`ADD COLUMN ... NOT NULL DEFAULT '<lit>'` 支持；改列默认�
 - **生成文件勿手改**：`worker-configuration.d.ts`（`pnpm cf-typegen` 重生成）、`drizzle/` 迁移 SQL（drizzle-kit 生成）。
 - **git**：本项目独立仓库（remote `geektr-cloud/acme-hub`）。提交/推送仅在用户明确要求时进行；新分支推送，别直接推 main。
 
-## Wrangler bindings
+## Wrangler bindings / env
 
-- `DB` — D1 数据库 `main`（本地 dev 用占位 id）。
+- `DB` — D1 数据库 `main`（本地 dev 用占位 id），同时保存业务数据、公开 settings 与认证内部状态（含动态 `passkey_credential:<id>` 与 `passkey_credential_meta:<id>` key）。
 - `ASSETS` — `./dist` 静态资源。
-- Secret `API_TOKEN` — 管理登录口令，同时是 auth 签名 cookie 的 HMAC 密钥。
-- `vars.CFPAL_ENDPOINT` — cloudflare-pal dig 服务端点（`DigResolver` 用）。`wrangler.jsonc` 中设为空串（类型占位），`.env.local` 覆盖实际值（不设则用默认 `https://cloudflare-pal.geektr.cloud`）。注意代码中必须用 `||` 而非 `??` 做 fallback（空串不是 nullish）。
-- 加 binding：改 `wrangler.jsonc` → `pnpm cf-typegen` 刷新 `worker-configuration.d.ts`。
+- `vars.INITIAL_PUBLIC_KEY` — 唯一 auth 信任源，固定为公开 PGP source `github:geektheripper`；不是 secret，不使用 `wrangler secret put`。用于无凭据 bootstrap 与已登录添加 Passkey 的 PGP 授权。
+- `vars.PUBLIC_ORIGIN` — 必须显式：本地 `http://localhost:5173`，生产 `https://acme.geektr.cloud`。允许尾斜杠，使用前按 origin 规范化；WebAuthn / PGP 同源校验与 `expectedOrigin` 都依赖它。
+- `vars.CFPAL_ENDPOINT` — cloudflare-pal dig 服务端点（`DigResolver` 用）。`wrangler.jsonc` 中设为空串（类型占位），`.dev.vars` 覆盖实际值（不设则用默认 `https://cloudflare-pal.geektr.cloud`）。注意代码中必须用 `||` 而非 `??` 做 fallback（空串不是 nullish）。
+- 不再配置 `API_TOKEN` 或 Cloudflare Access OIDC env。session secret 是 D1 内部 Setting，不是 Wrangler secret。
+- 加 binding：改 `wrangler.jsonc` → `pnpm cf-typegen` 刷新 `worker-configuration.d.ts`。不要把 secret 真实值写进仓库或日志。

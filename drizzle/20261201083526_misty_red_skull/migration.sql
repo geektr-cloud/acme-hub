@@ -1,0 +1,1 @@
+CREATE INDEX `ConsumerLog_createdAt_idx` ON `ConsumerLog` (`createdAt`);

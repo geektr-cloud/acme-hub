@@ -1,6 +1,7 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, eq, lt, sql } from "drizzle-orm";
 import { db, schema } from "@server/db";
-import type { LogItem } from "./schema";
+import { getLogRetentionDays } from "../settings/service";
+import { logRetentionCutoff, type LogItem } from "./schema";
 
 export async function recordLog(input: {
   consumerId: string;
@@ -12,6 +13,14 @@ export async function recordLog(input: {
     event: input.event,
     description: input.description,
   });
+}
+
+export async function pruneExpiredLogs(now = new Date()): Promise<void> {
+  const retentionDays = await getLogRetentionDays();
+  const cutoff = logRetentionCutoff(now, retentionDays);
+  await db
+    .delete(schema.consumerLogs)
+    .where(lt(schema.consumerLogs.createdAt, cutoff));
 }
 
 export async function listLogs({

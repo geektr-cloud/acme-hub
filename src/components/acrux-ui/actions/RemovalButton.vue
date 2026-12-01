@@ -1,57 +1,65 @@
 <script setup lang="ts">
-import Button from "@/components/ui/button/Button.vue";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { Spinner } from "@/components/ui/spinner";
-import { IconBtn } from "@/components/acrux-ui/base";
-import { PopoverClose } from "reka-ui";
-import { Check, Trash, X } from "@lucide/vue";
-import { useRouter } from "vue-router";
+import type { HTMLAttributes } from "vue";
+import { computed, ref } from "vue";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/acrux-ui/base";
+import { Trash } from "@lucide/vue";
+import ConfirmPopover from "./ConfirmPopover.vue";
 import type { Removal } from "@acrux/core";
 
-const props = defineProps<{
-  label?: string;
-  confirm: string;
-  ctx: Removal<unknown>;
-}>();
+defineOptions({ name: "RemovalButton", inheritAttrs: false });
 
-const router = useRouter();
+const props = withDefaults(
+  defineProps<{
+    label?: string;
+    message: string;
+    ctx: Removal<unknown>;
+    triggerLabel?: string;
+    confirmLabel?: string;
+    cancelLabel?: string;
+    errorText?: string;
+    class?: HTMLAttributes["class"];
+  }>(),
+  {
+    label: undefined,
+    triggerLabel: "删除",
+    confirmLabel: "确认删除",
+    cancelLabel: "取消",
+    errorText: undefined,
+    class: undefined,
+  },
+);
 
-const [status, _remove] = props.ctx;
-
-const remove = () =>
-  _remove()
-    .then(() => router.back())
-    .catch(() => {});
+const emit = defineEmits<{ (e: "removed"): void }>();
+const open = ref(false);
+// 空字符串 label 不产生可见文本，仍需 aria-label 兜底。
+const hasVisibleLabel = computed(() => Boolean(props.label));
 </script>
 
 <template>
-  <Popover>
-    <PopoverTrigger as-child>
-      <Button variant="destructive">
-        <Trash />
+  <ConfirmPopover
+    v-model:open="open"
+    :message="message"
+    :ctx="ctx"
+    :confirm-label="confirmLabel"
+    :cancel-label="cancelLabel"
+    :error-text="errorText"
+    @removed="emit('removed')"
+  >
+    <template #trigger>
+      <Button
+        type="button"
+        variant="destructive"
+        data-slot="removal-button"
+        :aria-label="hasVisibleLabel ? undefined : triggerLabel"
+        :title="hasVisibleLabel ? undefined : triggerLabel"
+        :class="cn('cursor-pointer', props.class)"
+        v-bind="$attrs"
+      >
+        <Icon :icon="Trash" />
         <slot>{{ label }}</slot>
       </Button>
-    </PopoverTrigger>
-    <PopoverContent side="left" class="w-auto">
-      <div class="flex flex-row items-center gap-2">
-        <div>{{ confirm }}</div>
-        <IconBtn
-          variant="secondary"
-          :disabled="status.loading"
-          @click="void remove()"
-        >
-          <Check v-if="!status.loading" />
-          <Spinner v-else />
-        </IconBtn>
-        <PopoverClose as-child>
-          <IconBtn :as="X" v-show="!status.loading" />
-        </PopoverClose>
-      </div>
-      <p v-if="status.error" class="text-red-500">{{ status.error }}</p>
-    </PopoverContent>
-  </Popover>
+    </template>
+  </ConfirmPopover>
 </template>

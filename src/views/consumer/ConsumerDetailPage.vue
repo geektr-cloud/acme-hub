@@ -10,6 +10,7 @@ import {
 } from "vue";
 import { VueFinalModal, useModal } from "vue-final-modal";
 import { PageDetail } from "@/components/acrux-ui/page";
+import { IconBtn } from "@/components/acrux-ui/base";
 import { RemovalButton, useFormModel } from "@/components/acrux-ui/actions";
 import {
   CopyTag,
@@ -37,13 +38,12 @@ import type { pki } from "@server/core/pki";
 import { Edit, Plus, RefreshCw, ShieldCheck } from "@lucide/vue";
 import { useRouter } from "vue-router";
 import { Spinner } from "@/components/ui/spinner";
-import ConsumerEditor from "./ConsumerEditor.vue";
 import RequestCertModal from "@/views/certificate/RequestCertModal.vue";
 
 const id = useRouteParams<string>("id");
 const router = useRouter();
 const { useRemoval } = useConsumerStore();
-const { update } = useFormModel(ConsumerEditor);
+const { update } = useFormModel(() => import("./ConsumerEditor.vue"));
 
 const fetchItem = useHonoApi(() =>
   client.api.consumers[":id"].$get({ param: { id: id.value } }),
@@ -154,31 +154,43 @@ const rotateToken = async () => {
   }
 };
 
+const onRemoved = () => {
+  void router.push({ name: "consumers" });
+};
+
 watch(id, () => void reload());
 </script>
 
 <template>
   <PageDetail
+    :title="item?.name || '消费者详情'"
+    :back-to="{ name: 'consumers' }"
+    back-label="返回消费者列表"
     :loading="status.loading"
     :error="status.error"
-    :on-retry="reload"
+    :empty="!status.loading && !status.error && !item"
+    @retry="reload"
   >
+    <template #actions>
+      <template v-if="item">
+        <IconBtn
+          :icon="Edit"
+          variant="secondary"
+          aria-label="编辑消费者"
+          title="编辑消费者"
+          @click="update(item.id)"
+        />
+        <RemovalButton
+          :ctx="removal"
+          message="确定删除此消费者？不可恢复。"
+          trigger-label="删除消费者"
+          @removed="onRemoved"
+        />
+      </template>
+    </template>
+
     <template v-if="item">
       <Card>
-        <CardHeader>
-          <CardTitle class="text-base">{{
-            item.name || "消费者详情"
-          }}</CardTitle>
-          <CardAction>
-            <Button variant="secondary" @click="update(item!.id)">
-              <Edit />
-            </Button>
-            <RemovalButton
-              :ctx="removal"
-              confirm="确定删除此消费者？不可恢复。"
-            />
-          </CardAction>
-        </CardHeader>
         <CardContent>
           <DataView>
             <DataItem label="ID">
@@ -192,13 +204,13 @@ watch(id, () => void reload());
                 :value="item.token"
                 :on-rotate="rotateToken"
               />
-              <span v-else class="text-zinc-500">(无)</span>
+              <span v-else class="text-muted-foreground">(无)</span>
             </DataItem>
             <DataItem label="绑定账户">
               <Badge v-if="account" variant="secondary">{{
                 account.name
               }}</Badge>
-              <span v-else class="text-zinc-500">未绑定</span>
+              <span v-else class="text-muted-foreground">未绑定</span>
             </DataItem>
             <DataItem label="允许的域名规则">
               <div class="flex w-full flex-col gap-1">
@@ -210,7 +222,9 @@ watch(id, () => void reload());
                   <Badge variant="outline">{{ ruleLabel(rule.type) }}</Badge>
                   <CopyTag :value="rule.pattern" variant="secondary" />
                 </div>
-                <span v-if="item.allow.length === 0" class="text-zinc-500"
+                <span
+                  v-if="item.allow.length === 0"
+                  class="text-muted-foreground"
                   >无</span
                 >
               </div>
@@ -238,6 +252,7 @@ watch(id, () => void reload());
             <Button
               variant="secondary"
               title="申请证书"
+              aria-label="申请证书"
               :disabled="!item.token"
               @click="onRequestCert()"
             >
@@ -246,6 +261,7 @@ watch(id, () => void reload());
             <Button
               variant="secondary"
               title="刷新"
+              aria-label="刷新证书列表"
               :disabled="certsLoading || !item.token"
               @click="loadCerts(item!.token)"
             >
@@ -264,10 +280,13 @@ watch(id, () => void reload());
           <div v-else-if="certsError" class="text-sm text-destructive">
             加载失败：{{ certsError }}
           </div>
-          <div v-else-if="!item.token" class="text-sm text-zinc-500">
+          <div v-else-if="!item.token" class="text-sm text-muted-foreground">
             消费者无 token，无法查询证书。
           </div>
-          <div v-else-if="certs.length === 0" class="text-sm text-zinc-500">
+          <div
+            v-else-if="certs.length === 0"
+            class="text-sm text-muted-foreground"
+          >
             无匹配证书。
           </div>
           <div v-else class="flex flex-col gap-2">
@@ -279,7 +298,7 @@ watch(id, () => void reload());
             >
               <div class="flex items-center justify-between gap-2">
                 <code class="font-mono text-sm">{{ cert.commonName }}</code>
-                <span class="shrink-0 text-xs text-zinc-500">
+                <span class="shrink-0 text-xs text-muted-foreground">
                   <template v-if="cert.notAfter">
                     到期
                     <DateFormatter :value="cert.notAfter" format="distance" />

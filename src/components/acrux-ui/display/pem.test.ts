@@ -177,6 +177,27 @@ describe("pemToBytes", () => {
   });
 });
 
+// ---------- malformed input ----------
+// pem.ts 不吞掉解码错误；调用方（Pem.vue）负责捕获并展示，因此这里锁定抛错契约。
+
+describe("malformed input", () => {
+  const MALFORMED = `-----BEGIN CERTIFICATE-----
+!!!not-base64!!!
+-----END CERTIFICATE-----`;
+
+  it("pemToBytes throws for an invalid base64 body", () => {
+    expect(() => pemToBytes(MALFORMED)).toThrow();
+  });
+
+  it("pemFingerprint rejects for an invalid base64 body", async () => {
+    await expect(pemFingerprint(MALFORMED)).rejects.toThrow();
+  });
+
+  it("pemFingerprints rejects for an invalid base64 body", async () => {
+    await expect(pemFingerprints(MALFORMED)).rejects.toThrow();
+  });
+});
+
 // ---------- pemFingerprint ----------
 
 describe("pemFingerprint", () => {

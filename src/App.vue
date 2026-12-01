@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import { ModalsContainer } from "vue-final-modal";
 import { LogOut } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/acrux-ui/display";
 import { useAuthStore } from "@/stores/auth";
 
 const route = useRoute();
@@ -24,9 +25,24 @@ const domainsActive = isActive("/domains");
 const settingsActive = isActive("/settings");
 const logsActive = isActive("/logs");
 
+const loggingOut = ref(false);
+const logoutError = ref<string | null>(null);
+
 const onLogout = async () => {
-  await auth.logout();
-  router.push("/login");
+  if (loggingOut.value) return;
+  loggingOut.value = true;
+  logoutError.value = null;
+  try {
+    await auth.logout();
+    await router.push("/login");
+  } catch {
+    if (auth.authenticated) {
+      logoutError.value =
+        "服务器未确认登出，当前会话和页面已保留。请检查网络后重试。";
+    }
+  } finally {
+    loggingOut.value = false;
+  }
 };
 </script>
 
@@ -75,6 +91,8 @@ const onLogout = async () => {
           variant="ghost"
           size="icon"
           title="登出"
+          aria-label="登出"
+          :disabled="loggingOut"
           @click="onLogout"
         >
           <LogOut />
@@ -82,6 +100,14 @@ const onLogout = async () => {
       </div>
     </header>
     <main class="bg-zinc-950">
+      <Notice
+        v-if="logoutError && auth.authenticated"
+        tone="error"
+        title="登出失败"
+        class="m-4"
+      >
+        {{ logoutError }}
+      </Notice>
       <RouterView v-if="auth.authenticated || route.name === 'login'" />
     </main>
   </div>

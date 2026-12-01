@@ -1,41 +1,87 @@
+<!-- eslint-disable vue/multi-word-component-names, vue/no-reserved-component-names -->
 <script setup lang="ts">
+import type { HTMLAttributes } from "vue";
+import { computed } from "vue";
+import { cn } from "cn";
 import { Badge, type BadgeVariants } from "@/components/ui/badge";
-import CopyBtn from "./CopyBtn.vue";
-import { VSeparator } from "./DataView.ts";
-import { Icon } from "@/components/acrux-ui/base";
-import { ExternalLink, Minus } from "@lucide/vue";
+import {
+  CopyBtn,
+  EmptyValue,
+  Icon,
+  Text,
+  VSeparator,
+} from "@/components/acrux-ui/base";
+import { ExternalLink } from "@lucide/vue";
 
-defineOptions({ name: "DataLink" });
+defineOptions({ name: "Link", inheritAttrs: false });
 
-const props = defineProps<{
-  label?: string;
-  href?: string | null;
-  variant?: BadgeVariants["variant"] | "raw";
-}>();
+const props = withDefaults(
+  defineProps<{
+    label?: string;
+    href?: string | null;
+    variant?: BadgeVariants["variant"] | "raw";
+    copyLabel?: string;
+    copiedText?: string;
+    copyFailedText?: string;
+    newWindowHint?: string;
+    class?: HTMLAttributes["class"];
+  }>(),
+  {
+    label: undefined,
+    href: undefined,
+    variant: "raw",
+    copyLabel: "复制链接",
+    copiedText: "已复制",
+    copyFailedText: "复制失败",
+    newWindowHint: "（在新窗口打开）",
+    class: undefined,
+  },
+);
 
-const WrapTag = props.variant === "raw" ? "p" : Badge;
+const isRaw = computed(() => props.variant === "raw");
+const badgeVariant = computed(() =>
+  props.variant === "raw" ? undefined : props.variant,
+);
 </script>
 
 <template>
-  <WrapTag
-    v-if="href"
+  <span
     v-bind="$attrs"
-    class="max-w-full flex items-center gap-1"
-    variant="link"
+    data-slot="link"
+    :class="cn('inline-flex min-w-0 items-center gap-1', props.class)"
   >
-    <a
-      :href="href"
-      target="_blank"
-      rel="noopener noreferrer"
-      class="inline-flex items-center gap-1"
-    >
-      <Icon :as="ExternalLink" />
-      <code class="inline-block truncate min-w-0">{{ label ?? href }}</code>
-    </a>
-    <VSeparator />
-    <CopyBtn :value="href" />
-  </WrapTag>
-  <WrapTag v-else v-bind="$attrs" variant="link">
-    <Icon :as="Minus" />
-  </WrapTag>
+    <template v-if="href">
+      <Badge v-if="!isRaw" as="span" :variant="badgeVariant" class="min-w-0">
+        <a
+          :href="href"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex min-w-0 items-center gap-1"
+        >
+          <Icon :icon="ExternalLink" />
+          <Text variant="inlineCode" class="truncate">{{ label ?? href }}</Text>
+          <span class="sr-only">{{ newWindowHint }}</span>
+        </a>
+      </Badge>
+      <a
+        v-else
+        :href="href"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex min-w-0 items-center gap-1 underline underline-offset-2"
+      >
+        <Icon :icon="ExternalLink" />
+        <Text variant="inlineCode" class="truncate">{{ label ?? href }}</Text>
+        <span class="sr-only">{{ newWindowHint }}</span>
+      </a>
+      <VSeparator />
+      <CopyBtn
+        :value="href"
+        :label="copyLabel"
+        :copied-text="copiedText"
+        :failed-text="copyFailedText"
+      />
+    </template>
+    <EmptyValue v-else />
+  </span>
 </template>

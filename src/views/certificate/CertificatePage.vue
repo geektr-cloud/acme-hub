@@ -14,7 +14,7 @@ const [items, status, refresh] = useAll();
     :loading="status.loading"
     :error="status.error"
     :items="items"
-    :on-retry="() => refresh()"
+    @retry="refresh"
   >
     <CertificateList />
   </PageEntry>

@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { useDnsCredentialStore } from "@/stores/dnsCredentials";
 import DnsCredentialList from "./DnsCredentialList.vue";
-import DnsCredentialEditor from "./DnsCredentialEditor.vue";
 import { PageEntry } from "@/components/acrux-ui/page";
 import { useFormModel } from "@/components/acrux-ui/actions";
 
 const { useAll } = useDnsCredentialStore();
-const { create } = useFormModel(DnsCredentialEditor);
+const { create } = useFormModel(() => import("./DnsCredentialEditor.vue"));
 
 const [items, status, refresh] = useAll();
 </script>
@@ -18,8 +17,8 @@ const [items, status, refresh] = useAll();
     :loading="status.loading"
     :error="status.error"
     :items="items"
-    :on-retry="() => refresh()"
-    :on-create="create"
+    @retry="refresh"
+    @create="create"
   >
     <DnsCredentialList />
   </PageEntry>

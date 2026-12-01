@@ -1,15 +1,27 @@
 import type { ReferenceElement } from "reka-ui";
-import { computed, defineComponent, h, onMounted, onUnmounted, ref } from "vue";
+import { computed, defineComponent, h, ref, watch } from "vue";
 import _ConfirmPopover from "./ConfirmPopover.vue";
 import type { BaseData, BaseId, UseRemoval } from "@acrux/core";
 
 export { useFormModel } from "./utils";
+export type {
+  FormModelComponent,
+  FormModelEmits,
+  FormModelLoader,
+  FormModelProps,
+  UseFormModelOptions,
+} from "./utils";
+export { default as FormShell } from "./FormShell.vue";
 export { default as RemovalButton } from "./RemovalButton.vue";
 export { default as ConfirmPopover } from "./ConfirmPopover.vue";
 
 export interface ConfirmPopoverOptions<T extends BaseData> {
   message: string | ((src: T | undefined) => string);
   useRemoval: UseRemoval<T>;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  errorText?: string;
+  onRemoved?: () => void;
 }
 
 export const useConfirmPopover = <T extends BaseData>(
@@ -33,10 +45,20 @@ export const useConfirmPopover = <T extends BaseData>(
           anchor: anchor.value,
           message: message.value,
           ctx: removal,
+          confirmLabel: opts.confirmLabel,
+          cancelLabel: opts.cancelLabel,
+          errorText: opts.errorText,
           open: isOpen.value,
           "onUpdate:open": (v: boolean) => (isOpen.value = v),
+          onRemoved: () => opts.onRemoved?.(),
         });
     },
+  });
+
+  watch(isOpen, (value) => {
+    if (value) return;
+    anchor.value = undefined;
+    id.value = undefined;
   });
 
   const open = (event: Event, _id: BaseId) => {
@@ -47,22 +69,7 @@ export const useConfirmPopover = <T extends BaseData>(
 
   const close = () => {
     isOpen.value = false;
-    anchor.value = undefined;
-    id.value = undefined;
   };
-
-  const onGlobalClick = (event: Event) => {
-    if (
-      anchor.value &&
-      anchor.value instanceof Node &&
-      anchor.value.contains(event.target as Node)
-    )
-      return;
-    close();
-  };
-
-  onMounted(() => window.addEventListener("click", onGlobalClick));
-  onUnmounted(() => window.removeEventListener("click", onGlobalClick));
 
   return { open, close, ConfirmPopover };
 };

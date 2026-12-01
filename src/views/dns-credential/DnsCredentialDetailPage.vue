@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { watch } from "vue";
+import { useRouter } from "vue-router";
 import { PageDetail } from "@/components/acrux-ui/page";
+import { IconBtn } from "@/components/acrux-ui/base";
 import { RemovalButton, useFormModel } from "@/components/acrux-ui/actions";
 import {
   DataItem,
@@ -11,23 +13,16 @@ import {
 } from "@/components/acrux-ui/display";
 import { useRouteParams } from "@vueuse/router";
 import { useAsyncState, useHonoApi } from "@acrux/core";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { useDnsCredentialStore } from "@/stores/dnsCredentials";
 import { client } from "@/utils/api";
 import { Edit } from "@lucide/vue";
-import DnsCredentialEditor from "./DnsCredentialEditor.vue";
 
 const id = useRouteParams<string>("id");
+const router = useRouter();
 const { useRemoval } = useDnsCredentialStore();
-const { update } = useFormModel(DnsCredentialEditor);
+const { update } = useFormModel(() => import("./DnsCredentialEditor.vue"));
 
 const fetchItem = useHonoApi(() =>
   client.api["dns-credentials"][":id"].$get({ param: { id: id.value } }),
@@ -40,31 +35,43 @@ const removal = useRemoval(id);
 const providerLabel = (p: string) =>
   p === "cloudflare" ? "Cloudflare" : p === "alicloud" ? "阿里云" : p;
 
+const onRemoved = () => {
+  void router.push({ name: "dns-credentials" });
+};
+
 watch(id, () => void reload());
 </script>
 
 <template>
   <PageDetail
+    :title="item?.name || 'DNS 凭据详情'"
+    :back-to="{ name: 'dns-credentials' }"
+    back-label="返回 DNS 凭据列表"
     :loading="status.loading"
     :error="status.error"
-    :on-retry="reload"
+    :empty="!status.loading && !status.error && !item"
+    @retry="reload"
   >
+    <template #actions>
+      <template v-if="item">
+        <IconBtn
+          :icon="Edit"
+          variant="secondary"
+          aria-label="编辑 DNS 凭据"
+          title="编辑 DNS 凭据"
+          @click="update(item.id)"
+        />
+        <RemovalButton
+          :ctx="removal"
+          message="确定删除此 DNS 凭据？绑定的域名将解除关联。"
+          trigger-label="删除 DNS 凭据"
+          @removed="onRemoved"
+        />
+      </template>
+    </template>
+
     <template v-if="item">
       <Card>
-        <CardHeader>
-          <CardTitle class="text-base">{{
-            item.name || "DNS 凭据详情"
-          }}</CardTitle>
-          <CardAction>
-            <Button variant="secondary" @click="update(item!.id)">
-              <Edit />
-            </Button>
-            <RemovalButton
-              :ctx="removal"
-              confirm="确定删除此 DNS 凭据？绑定的域名将解除关联。"
-            />
-          </CardAction>
-        </CardHeader>
         <CardContent>
           <DataView>
             <DataItem label="ID">
@@ -84,7 +91,7 @@ watch(id, () => void reload());
                   v-if="item.creds && 'apiToken' in item.creds"
                   :value="item.creds.apiToken"
                 />
-                <span v-else class="text-zinc-500">(无)</span>
+                <span v-else class="text-muted-foreground">(无)</span>
               </DataItem>
             </template>
 
@@ -94,14 +101,14 @@ watch(id, () => void reload());
                   v-if="item.creds && 'accessKeyId' in item.creds"
                   :value="item.creds.accessKeyId"
                 />
-                <span v-else class="text-zinc-500">(无)</span>
+                <span v-else class="text-muted-foreground">(无)</span>
               </DataItem>
               <DataItem label="AccessKey Secret">
                 <TokenDisplay
                   v-if="item.creds && 'accessKeySecret' in item.creds"
                   :value="item.creds.accessKeySecret"
                 />
-                <span v-else class="text-zinc-500">(无)</span>
+                <span v-else class="text-muted-foreground">(无)</span>
               </DataItem>
             </template>
 

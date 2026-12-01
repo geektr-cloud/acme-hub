@@ -1,9 +1,9 @@
-import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@server/db";
 import type { Settings } from "./schema";
 import { KEYS } from "./schema";
 import { DEFAULT_RENEW_RATIO } from "../pki/config";
+import { parseLogRetentionDays } from "../logs/schema";
 
 export async function getSetting(key: string): Promise<string | null> {
   const [row] = await db
@@ -45,8 +45,6 @@ export async function getRenewWindowRatio(): Promise<number> {
   return DEFAULT_RENEW_RATIO;
 }
 
-export async function getAdminPassword(): Promise<string> {
-  const raw = await getSetting("admin_password");
-  if (raw) return raw;
-  return env.API_TOKEN;
+export async function getLogRetentionDays(): Promise<number> {
+  return parseLogRetentionDays(await getSetting("log_retention_days"));
 }

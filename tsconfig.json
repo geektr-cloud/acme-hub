@@ -12,7 +12,8 @@
     }
   ],
   "compilerOptions": {
-    "baseUrl": ".",
+    // TypeScript 6 removed `baseUrl`; `paths` entries are resolved relative to
+    // this tsconfig instead.
     "paths": {
       "@/*": [
         "./src/*"

@@ -1,19 +1,27 @@
 <script setup lang="ts">
+import type { HTMLAttributes } from "vue";
+import type { Locale } from "date-fns";
 import { computed } from "vue";
-import { format as _format, formatDistanceToNow } from "date-fns";
-import { VSeparator } from "./DataView.ts";
+import { format as formatDate, formatDistanceToNow } from "date-fns";
+import { zhCN } from "date-fns/locale/zh-CN";
+import { cn } from "cn";
+import { EmptyValue, VSeparator } from "@/components/acrux-ui/base";
 
-defineOptions({ name: "DataDate" });
+defineOptions({ name: "DateFormatter", inheritAttrs: false });
 
 const props = withDefaults(
   defineProps<{
     value: Date | string | number;
     format?: string;
     additionDistance?: boolean;
+    locale?: Locale;
+    class?: HTMLAttributes["class"];
   }>(),
   {
     format: "datetime",
     additionDistance: false,
+    locale: () => zhCN,
+    class: undefined,
   },
 );
 
@@ -24,27 +32,45 @@ const dateFormatPresets: Record<string, string> = {
   timestamp: "T",
 };
 
-const d = computed(() =>
+const date = computed(() =>
   props.value instanceof Date ? props.value : new Date(props.value),
+);
+const invalid = computed(() => Number.isNaN(date.value.getTime()));
+
+const distance = computed(() =>
+  invalid.value
+    ? ""
+    : formatDistanceToNow(date.value, {
+        addSuffix: true,
+        locale: props.locale,
+      }),
 );
 
 const dateString = computed(() => {
-  if (props.format === "distance") {
-    return formatDistanceToNow(d.value, { addSuffix: true });
-  }
-  return _format(d.value, dateFormatPresets[props.format] ?? props.format);
+  if (invalid.value) return "";
+  if (props.format === "distance") return distance.value;
+  return formatDate(
+    date.value,
+    dateFormatPresets[props.format] ?? props.format,
+    { locale: props.locale },
+  );
 });
-
-const distance = computed(() =>
-  formatDistanceToNow(d.value, { addSuffix: true }),
-);
 </script>
 
 <template>
-  <template v-if="additionDistance">
-    <span>{{ dateString }}</span>
-    <VSeparator />
-    <span class="text-zinc-500">{{ distance }}</span>
-  </template>
-  <span v-else>{{ dateString }}</span>
+  <span
+    v-bind="$attrs"
+    data-slot="date-formatter"
+    :class="cn('inline-flex items-center gap-1', props.class)"
+  >
+    <EmptyValue v-if="invalid" />
+    <span v-else-if="format === 'distance'">{{ distance }}</span>
+    <template v-else>
+      <span>{{ dateString }}</span>
+      <template v-if="additionDistance">
+        <VSeparator />
+        <span class="text-muted-foreground">{{ distance }}</span>
+      </template>
+    </template>
+  </span>
 </template>

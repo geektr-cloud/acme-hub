@@ -5,7 +5,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "acme-hub",
-  "compatibility_date": "2026-04-05",
+  "compatibility_date": "2026-11-29",
   "main": "server/index.ts",
   "assets": {
     "binding": "ASSETS",
@@ -53,6 +53,8 @@
   // "vars": {  "MY_VARIABLE": "production_value" }
   "vars": {
     "CFPAL_ENDPOINT": "",
+    "PUBLIC_ORIGIN": "https://acme.geektr.cloud",
+    "INITIAL_PUBLIC_KEY": "github:geektheripper",
   },
   /**
    * Service Bindings (communicate between multiple Workers)

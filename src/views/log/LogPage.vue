@@ -51,7 +51,7 @@ watch(data, (s) => {
     :loading="status.loading"
     :error="status.error"
     :items="data?.items ?? []"
-    :on-retry="() => reload()"
+    @retry="reload"
   >
     <div v-if="data && data.items.length > 0" class="space-y-4">
       <Table>
@@ -66,7 +66,7 @@ watch(data, (s) => {
         </TableHeader>
         <TableBody>
           <TableRow v-for="item in data.items" :key="item.id">
-            <TableCell class="text-zinc-500">
+            <TableCell class="text-muted-foreground">
               <DateFormatter :value="item.createdAt" format="distance" />
             </TableCell>
             <TableCell>
@@ -77,7 +77,7 @@ watch(data, (s) => {
               >
                 {{ item.consumerName }}
               </a>
-              <span v-else class="text-zinc-500">（已删除）</span>
+              <span v-else class="text-muted-foreground">（已删除）</span>
             </TableCell>
             <TableCell>
               <Badge variant="secondary">{{ item.event }}</Badge>
@@ -96,7 +96,7 @@ watch(data, (s) => {
         >
           上一页
         </Button>
-        <span class="text-sm text-zinc-500">
+        <span class="text-sm text-muted-foreground">
           {{ page }} / {{ totalPages }}
         </span>
         <Button

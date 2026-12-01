@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { useAcmeAccountStore } from "@/stores/acmeAccounts";
 import AcmeAccountList from "./AcmeAccountList.vue";
-import AcmeAccountEditor from "./AcmeAccountEditor.vue";
 import { PageEntry } from "@/components/acrux-ui/page";
 import { useFormModel } from "@/components/acrux-ui/actions";
 
 const { useAll } = useAcmeAccountStore();
-const { create } = useFormModel(AcmeAccountEditor);
+const { create } = useFormModel(() => import("./AcmeAccountEditor.vue"));
 
 const [items, status, refresh] = useAll();
 </script>
@@ -18,8 +17,8 @@ const [items, status, refresh] = useAll();
     :loading="status.loading"
     :error="status.error"
     :items="items"
-    :on-retry="() => refresh()"
-    :on-create="create"
+    @retry="refresh"
+    @create="create"
   >
     <AcmeAccountList />
   </PageEntry>

@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { useConsumerStore } from "@/stores/consumers";
 import ConsumerList from "./ConsumerList.vue";
-import ConsumerEditor from "./ConsumerEditor.vue";
 import { PageEntry } from "@/components/acrux-ui/page";
 import { useFormModel } from "@/components/acrux-ui/actions";
 
 const { useAll } = useConsumerStore();
-const { create } = useFormModel(ConsumerEditor);
+const { create } = useFormModel(() => import("./ConsumerEditor.vue"));
 
 const [items, status, refresh] = useAll();
 </script>
@@ -18,8 +17,8 @@ const [items, status, refresh] = useAll();
     :loading="status.loading"
     :error="status.error"
     :items="items"
-    :on-retry="() => refresh()"
-    :on-create="create"
+    @retry="refresh"
+    @create="create"
   >
     <ConsumerList />
   </PageEntry>
