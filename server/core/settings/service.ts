@@ -3,6 +3,7 @@ import { db, schema } from "@server/db";
 import type { Settings } from "./schema";
 import { KEYS } from "./schema";
 import { DEFAULT_RENEW_RATIO } from "../pki/config";
+import { parseCertificateReclaimWaitDays } from "../pki/reclaim";
 import { parseLogRetentionDays } from "../logs/schema";
 
 export async function getSetting(key: string): Promise<string | null> {
@@ -47,4 +48,10 @@ export async function getRenewWindowRatio(): Promise<number> {
 
 export async function getLogRetentionDays(): Promise<number> {
   return parseLogRetentionDays(await getSetting("log_retention_days"));
+}
+
+export async function getCertificateReclaimWaitDays(): Promise<number> {
+  return parseCertificateReclaimWaitDays(
+    await getSetting("certificate_reclaim_wait_days"),
+  );
 }

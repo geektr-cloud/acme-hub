@@ -13,6 +13,8 @@ import { certHashOf, lockIdOf } from "./hash";
 import { windowStart, pickSlot, WINDOW_MS, LOOKBACK_WINDOWS } from "./schedule";
 import { pickPrimaryDomain } from "@server/utils/domain";
 import { appendEvent, tailEvents } from "./events";
+import { createCompletionGuard } from "./completion-guard";
+import { confirmCertificateFetched } from "./fetch-activity";
 import { acquire, release } from "../resource-locks/service";
 import { getRenewWindowRatio } from "../settings/service";
 import { v7 as uuidv7 } from "uuid";
@@ -269,6 +271,7 @@ export async function requestCert(
       reason: "certificate valid",
     });
     const result = buildCertResult(match.cert);
+    await confirmCertificateFetched(match.cert.id);
     await send({ type: "completed", result });
     return { result, cacheControl: cacheControl(ra) };
   }
@@ -301,6 +304,7 @@ export async function requestCert(
         );
       }
 
+      await confirmCertificateFetched(match.cert.id);
       await send({ type: "completed", result });
       const ra = renewAt(info, ratio);
       return { result, cacheControl: cacheControl(ra) };
@@ -330,6 +334,34 @@ export async function requestCert(
     `cert:${certHash}`,
     ISSUE_TTL_MS,
   );
+
+  // 每个 certHash 对应哪一行 Certificate；转发其他 owner 的事件时按事件自己的
+  // certHash 定位，避免重叠域名的不同 hash 确认到错误的证书行。
+  const certIdByHash = new Map<string, string>();
+
+  const confirmCertHash = async (hash: string): Promise<void> => {
+    let id = certIdByHash.get(hash);
+    if (!id) {
+      const [row] = await db
+        .select({ id: schema.certificates.id })
+        .from(schema.certificates)
+        .where(eq(schema.certificates.certHash, hash))
+        .limit(1);
+      id = row?.id;
+      if (!id) throw HttpErr(503, "certificate is no longer available");
+      certIdByHash.set(hash, id);
+    }
+    await confirmCertificateFetched(id);
+  };
+
+  const completionGuard = createCompletionGuard(confirmCertHash);
+
+  // 真正发出的 completed 必须先完成获取时间写入（或确认节流成功）；
+  // 直接来自本次 runIssue 的事件用请求自己的 certHash，转发的事件传行内 certHash。
+  const guardedSend = async (e: Parameters<CertEmit>[0], hash = certHash) => {
+    await completionGuard.onEvent(e, hash);
+    await send(e);
+  };
 
   let checkRunId = runId;
 
@@ -378,7 +410,8 @@ export async function requestCert(
       account,
       domains,
       existing,
-      emit,
+      // SSE 需要实时推流并在 completed 前确认；JSON 只在最终返回完整材料前确认。
+      emit ? guardedSend : undefined,
     );
     ctx.waitUntil(issuePromise);
 
@@ -391,7 +424,7 @@ export async function requestCert(
         const rows = await tailEvents(runId, cursor);
         let terminal = false;
         for (const row of rows) {
-          await send(row.event as Parameters<CertEmit>[0]);
+          await guardedSend(row.event as Parameters<CertEmit>[0], row.certHash);
           cursor = row.id;
           if (row.event.type === "completed" || row.event.type === "failed") {
             terminal = true;
@@ -431,7 +464,10 @@ export async function requestCert(
           const rows = await tailEvents(ownerRunId, cursor);
           let terminal = false;
           for (const row of rows) {
-            await send(row.event as Parameters<CertEmit>[0]);
+            await guardedSend(
+              row.event as Parameters<CertEmit>[0],
+              row.certHash,
+            );
             cursor = row.id;
             if (row.event.type === "completed" || row.event.type === "failed") {
               terminal = true;
@@ -474,6 +510,11 @@ export async function requestCert(
 
   if (cert?.certificate) {
     const result = buildCertResult(cert);
+    // JSON 的返回值就是公开材料响应，必须在返回前确认获取活动。
+    // SSE 的返回值被 routes.ts 丢弃，不构成响应：只有真正发出的 completed
+    // 事件（见 guardedSend）才推进获取时间；超时/失败/没有 completed 的流
+    // 即使这里能查到旧材料也不得记为获取。
+    if (!emit) await completionGuard.confirm(certHash);
     return { result, cacheControl: "max-age=0, must-revalidate" };
   }
 

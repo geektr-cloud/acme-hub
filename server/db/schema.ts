@@ -49,6 +49,11 @@ export const consumers = sqliteTable(
       .notNull()
       .default(sql`'[]'`)
       .$type<{ type: "fulltext" | "suffix"; pattern: string }[]>(),
+    // 来源 CIDR 允许列表：空数组 = 不限制来源；非空 = 客户端 IP 须命中任一网段。
+    allowCidrs: text("allowCidrs", { mode: "json" })
+      .notNull()
+      .default(sql`'[]'`)
+      .$type<string[]>(),
     // 该消费者绑定的 ACME 账户。null = 未绑定。不加外键约束，删除账户时由应用层置空。
     acmeAccountId: text("acmeAccountId"),
     createdAt: text("createdAt").notNull().default(now),
@@ -57,7 +62,13 @@ export const consumers = sqliteTable(
       .default(now)
       .$onUpdate(() => now),
   },
-  (t) => [index("Consumer_acmeAccountId_idx").on(t.acmeAccountId)],
+  (t) => [
+    index("Consumer_acmeAccountId_idx").on(t.acmeAccountId),
+    // 非空 token 必须唯一；空 token 是允许的未配置状态，不参与唯一约束。
+    uniqueIndex("Consumer_token_uniq")
+      .on(t.token)
+      .where(sql`token != ''`),
+  ],
 );
 
 export type Consumer = typeof consumers.$inferSelect;
@@ -93,6 +104,8 @@ export const certificates = sqliteTable(
     certHash: text("certHash").notNull().default(""),
     // 预约续期时点（窗口对齐 ISO 时间戳，UTC）。null = 未计算/存量待回填。
     renewAt: text("renewAt"),
+    // 最近一次成功获取完整证书材料的时间（ISO 时间戳）。null = 从未获取。
+    lastFetchedAt: text("lastFetchedAt"),
     createdAt: text("createdAt").notNull().default(now),
     updatedAt: text("updatedAt")
       .notNull()
@@ -105,6 +118,10 @@ export const certificates = sqliteTable(
       .on(t.certHash)
       .where(sql`certHash != ''`),
     index("Certificate_renewAt_idx").on(t.renewAt),
+    // 闲置清理按 COALESCE(lastFetchedAt, createdAt) 过滤与排序。
+    index("Certificate_lastActivity_idx").on(
+      sql`COALESCE(${t.lastFetchedAt}, ${t.createdAt})`,
+    ),
   ],
 );
 
@@ -221,12 +238,16 @@ export const consumerLogs = sqliteTable(
       .primaryKey()
       .$defaultFn(() => uuidv7()),
     consumerId: text("consumerId").notNull().default(""),
+    // 事件发生时 Consumer 绑定的 ACME 账户。null = 功能上线前的历史未知；
+    // 空字符串 = 事件发生时明确未绑定。两种状态不得合并。
+    acmeAccountId: text("acmeAccountId"),
     event: text("event").notNull().default(""),
     description: text("description").notNull().default(""),
     createdAt: text("createdAt").notNull().default(now),
   },
   (t) => [
     index("ConsumerLog_consumerId_idx").on(t.consumerId),
+    index("ConsumerLog_acmeAccountId_idx").on(t.acmeAccountId),
     index("ConsumerLog_createdAt_idx").on(t.createdAt),
   ],
 );

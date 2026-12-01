@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { FormShell } from "@/components/acrux-ui/actions";
 import { Select } from "@/components/acrux-ui/fields";
 import { Button } from "@/components/ui/button";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field";
 import { InputGroup, InputGroupInput } from "@/components/ui/input-group";
+import { Textarea } from "@/components/ui/textarea";
 import { useAcmeAccountStore } from "@/stores/acmeAccounts";
 import { useConsumerStore } from "@/stores/consumers";
 import { Plus, Trash2 } from "@lucide/vue";
@@ -16,6 +22,24 @@ const emit = defineEmits<{ (e: "close"): void }>();
 const id = computed(() => props.id);
 const { useUpsert } = useConsumerStore();
 const [form, issues, status, submit] = useUpsert(id);
+
+// 来源 CIDR 以多行文本编辑；提交时再同步回表单，避免逐键校验打断输入。
+const cidrsText = ref("");
+watch(
+  () => form.allowCidrs.join("\n"),
+  (text) => {
+    cidrsText.value = text;
+  },
+  { immediate: true },
+);
+
+const validate = async () => {
+  form.allowCidrs = cidrsText.value
+    .split(/[\n,]+/)
+    .map((value) => value.trim())
+    .filter(Boolean);
+  return issues.validate();
+};
 
 // ACME 账户候选池。
 const { useAll: useAllAccounts } = useAcmeAccountStore();
@@ -39,7 +63,7 @@ const removeRule = (i: number) => form.allow.splice(i, 1);
   <FormShell
     :title="`${id ? '编辑' : '新建'}消费者`"
     :status="status"
-    :validate="issues.validate"
+    :validate="validate"
     :submit="submit"
     class="w-full max-w-2xl"
     @close="emit('close')"
@@ -123,6 +147,29 @@ const removeRule = (i: number) => form.allow.splice(i, 1);
         </Button>
       </div>
       <FieldError :errors="issues.errors('allow')" />
+    </Field>
+    <Field :data-invalid="issues.errors('allowCidrs').length > 0">
+      <FieldLabel for="allowCidrs">来源 CIDR</FieldLabel>
+      <Textarea
+        id="allowCidrs"
+        v-model="cidrsText"
+        aria-describedby="allow-cidrs-help"
+        :aria-invalid="issues.errors('allowCidrs').length > 0"
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        class="font-mono text-xs"
+        rows="3"
+        placeholder="10.0.0.0/8
+2001:db8::/32"
+        @focus="issues.ingore('allowCidrs')"
+      />
+      <FieldDescription id="allow-cidrs-help">
+        每行一条，支持 IPv4/IPv6 网段或单个地址；留空表示不限制来源。 只按
+        Cloudflare 提供的客户端 IP
+        匹配，配置后所有消费者请求（含管理端）都受限制。
+      </FieldDescription>
+      <FieldError :errors="issues.errors('allowCidrs')" />
     </Field>
   </FormShell>
 </template>

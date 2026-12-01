@@ -114,6 +114,14 @@ watch(id, () => void reload());
                 class="w-full"
               />
             </DataItem>
+            <DataItem label="最近获取">
+              <DateFormatter
+                v-if="item.lastFetchedAt"
+                :value="item.lastFetchedAt"
+                addition-distance
+              />
+              <span v-else class="text-muted-foreground">从未获取</span>
+            </DataItem>
             <DataItem label="创建时间">
               <DateFormatter :value="item.createdAt" />
             </DataItem>

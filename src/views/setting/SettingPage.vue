@@ -24,10 +24,16 @@ const updateSettings = useHonoApi((json: Partial<setting.Settings>) =>
 );
 
 const form = reactive<
-  Pick<setting.Settings, "renew_window_ratio" | "log_retention_days">
+  Pick<
+    setting.Settings,
+    | "renew_window_ratio"
+    | "log_retention_days"
+    | "certificate_reclaim_wait_days"
+  >
 >({
   renew_window_ratio: "",
   log_retention_days: "",
+  certificate_reclaim_wait_days: "",
 });
 
 const [, status, reload] = useAsyncState(
@@ -35,6 +41,7 @@ const [, status, reload] = useAsyncState(
     const result = await fetchSettings();
     form.renew_window_ratio = result.renew_window_ratio;
     form.log_retention_days = result.log_retention_days;
+    form.certificate_reclaim_wait_days = result.certificate_reclaim_wait_days;
     return result;
   },
   null,
@@ -51,6 +58,7 @@ async function handleSave() {
     const result = await updateSettings(form);
     form.renew_window_ratio = result.renew_window_ratio;
     form.log_retention_days = result.log_retention_days;
+    form.certificate_reclaim_wait_days = result.certificate_reclaim_wait_days;
   } catch (e) {
     saveError.value = e instanceof Error ? e.message : String(e);
   } finally {
@@ -115,10 +123,9 @@ async function handleSave() {
                     id="log_retention_days"
                     v-model="form.log_retention_days"
                     name="log_retention_days"
-                    type="number"
-                    min="1"
-                    max="3650"
-                    step="1"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
                     placeholder="30"
                     aria-describedby="log-retention-days-description"
                   />
@@ -126,6 +133,29 @@ async function handleSave() {
                 <FieldDescription id="log-retention-days-description">
                   默认 30 天，每 3 小时清理过期消费者操作日志。可填 1–3650
                   的正整数，留空使用默认值。
+                </FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel for="certificate_reclaim_wait_days"
+                  >证书回收等待时间</FieldLabel
+                >
+                <InputGroup>
+                  <InputGroupInput
+                    id="certificate_reclaim_wait_days"
+                    v-model="form.certificate_reclaim_wait_days"
+                    name="certificate_reclaim_wait_days"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="180"
+                    aria-describedby="certificate-reclaim-wait-days-description"
+                  />
+                </InputGroup>
+                <FieldDescription
+                  id="certificate-reclaim-wait-days-description"
+                >
+                  默认 180 天，每 3 小时清理超过该期限未获取证书材料的证书。可填
+                  1–3650 的正整数，留空使用默认值。
                 </FieldDescription>
               </Field>
             </FieldGroup>

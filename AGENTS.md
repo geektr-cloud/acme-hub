@@ -14,6 +14,8 @@
 
 辅助模块：`settings`（全局配置，KV 表 + 默认值分层）、`logs`（消费者操作审计日志）。
 
+领域术语见 [GLOSSARY.md](GLOSSARY.md)；架构决策见 [docs/adr/](docs/adr/)（当前为 ADR 0001–0009）。
+
 对外接口：`pki-v1`（`POST /pki/v1/certificates/issue`）—— 供外部消费者（Caddy 等）拉取/续期证书的公开端点，脱离 `/api` 前缀，见「架构 › 对外 PKI 端点」。
 
 ## 依赖说明（重要）
@@ -24,6 +26,8 @@ acme-hub **消费**以下来自 acrux 的能力，但**不拥有、不修改**�
 - `@acrux/server` — 后端路由工厂（`createCrudRoutes` 等）+ HTTP/校验辅助（`HttpErr`、`ErrorHandler`、`paramId`、`validJson`）。
 - `@acrux/auth` — 唯一认证协议层。SPA 的 Passkey / PubKey helpers 与 `PubKeyClient` 只从包根入口值导入，公开纯类型也只从根入口导入；Worker 只从 `@acrux/auth/server` 值导入 `createAuthSession`、`createPasskeyRoutes`、`createPubKeyPasskeyRoutes`、`createPubKeyResolver`。禁止 SPA 值导入 server 入口，否则会把 Hono / OpenPGP / Worker 依赖拖进前端。acme-hub 只负责 D1 持久化、凭据状态门禁与协议组装，不在本仓库 fork WebAuthn、PGP 或 session 协议。
 - `@/components/acrux-ui/**`（base / display / fields / page / actions 五组）— 通过 `shadcn-vue add @acrux/<item>` 从 registry 安装的**源码副本**。
+
+其他直接依赖：`cidr-tools` 用于 Consumer 来源 CIDR 的解析、规范化与命中判断（`server/core/consumers/cidr.ts`）。
 
 含义：
 
@@ -89,7 +93,7 @@ acme-hub **消费**以下来自 acrux 的能力，但**不拥有、不修改**�
 
 ### 对外 PKI 端点（`server/core/pki/`）
 
-对外证书供给/分发接口，非 ACME 协议（RFC 8555）——ACME 只是后端拿证书的手段，故命名为 `pki` 而非 `acme`。挂 `/pki/v1`，脱离 `/api` 前缀。三个端点，全经 `requireConsumer` Bearer 鉴权：
+对外证书供给/分发接口，非 ACME 协议（RFC 8555）——ACME 只是后端拿证书的手段，故命名为 `pki` 而非 `acme`。挂 `/pki/v1`，脱离 `/api` 前缀。三个端点，全经 `requireConsumer`（Bearer token + 来源 CIDR）鉴权：
 
 - `GET /pki/v1/certificates` — 列表，仅元数据（`{ id, commonName, sans, notAfter, createdAt, updatedAt }`，**不含**私钥/证书材料）。
 - `GET /pki/v1/certificates/lookup?domain=` — 按域名查已有证书完整材料（只读，命中才返回）。
@@ -97,7 +101,8 @@ acme-hub **消费**以下来自 acrux 的能力，但**不拥有、不修改**�
 
 对外 API 错误信息**全英文**（管理端 UI 文案保持 zh-CN）。
 
-- **认证**：`middleware.ts` `requireConsumer` — `Authorization: Bearer <consumers.token>` 查库定位 consumer，注入 `c.get("consumer")`。
+- **认证**：`middleware.ts` `requireConsumer` — `Authorization: Bearer <consumers.token>` 查库定位 consumer，注入 `c.get("consumer")`。非空 token 必须唯一（`Consumer_token_uniq` 部分唯一索引，空串是允许的未配置状态）。
+- **来源 CIDR 授权**：`consumers.allowCidrs` 是独立于域名 `allow` 的 IPv4/IPv6 来源允许列表，保存时由 `server/core/consumers/cidr.ts` 规范化网络地址并去重。空列表不限制来源；非空时只信任 `CF-Connecting-IP`（不解析 `X-Forwarded-For`），缺失/非法来源 IP、未命中、持久化规则非法都 fail closed 返回英文 403。它作用于全部 `/pki/v1`，包括管理后台浏览器持 Consumer token 的请求，管理 session 不豁免。CIDR 拒绝发生在日志记录点之前，不新增拒绝审计。
 - **授权**：`match.ts` `allowMatch(domain, consumer.allow)` — `fulltext` 全文精确；`suffix` label 对齐后缀（`domain === pattern || domain.endsWith("." + pattern)`）；空规则拒绝；pattern 中 `*` 当普通字符。有 vitest 覆盖（`match.test.ts`）。
 - **wildcard 域名**：`*.example.com` 合法，DNS-01 challenge 使用裸域名（`_acme-challenge.example.com`），`allowMatch` 按裸域名匹配 suffix 规则。
 - **决策**：查同 account+commonName 最新证书。剩余寿命比例内直接回缓存；过半/过期/解析失败则续期（复用旧 privateKey+csr）；无记录则新签。缓存/续期前额外比对 SAN 集合：请求域名不是旧证书 sans 子集时强制新签（`coverage.ts`）。续期阈值来自 settings `renew_window_ratio`（默认 `config.ts` `DEFAULT_RENEW_RATIO = 0.66`），**由调用方在入口 `await getRenewWindowRatio()` 取一次注入** `decide()` / `renewAt()` / `matchCert()`——`decide.ts` 三函数保持纯（不读 DB、有单测），ratio 作参数传入。
@@ -105,17 +110,19 @@ acme-hub **消费**以下来自 acrux 的能力，但**不拥有、不修改**�
 - **DNS-01**：`resolve.ts` `resolveDnsZone` 从 domain 逐级剥 label 匹配 `domains` 表找 zone + 绑定凭据（未注册/未绑凭据/凭据缺失 → 412）；`createDnsClient` 按 provider 分发（cloudflare / alicloud）。
 - **DNS-01 ensureTxt 语义**：`ensureTxt(zone, fqdn, value, remark?)` 是**纯追加**——exact value match 则幂等返回，否则一律 `AddDomainRecord`（阿里云）/ `POST`（Cloudflare），**不 Update/PATCH**。同名多值 TXT 是 DNS 正常形态（apex + wildcard 同 FQDN 不同 keyAuth 必须并存）。`removeTxt(value)` 按值精确删除，不影响其他值。
 - **签发**：`issue.ts` `runAcme` 包 `@geektr/acme-dns01` 的 `client.auto`，challenge create/remove 走 DNS client。
+- **获取活动**：`certificates.lastFetchedAt`（可空）由服务端维护，不在 `create` / `upsert` body，也不在公开 PKI 元数据。只有 `lookup` 命中完整材料与 `issue` 成功返回完整材料时推进（JSON 与 SSE 均适用），元数据列表、Cron、签发本身、失败响应都不计。24h 节流：距库中当前值 ≤24h 不写库、`NULL` 或 >24h 才写，比较与写入都用数据库当前值；写裸 SQL，避免触发 `updatedAt`。提交成功响应（含 SSE `completed`）前必须同步 `confirmCertificateFetched`，行已删或写入失败则返回错误、不得报告成功。
 - **SSE 事件契约（公开）**：`schema.ts` `CertEvent` 联合类型，`started` / `decision`(mode: reuse|renew|issue) / `challenge`(status: preparing|ready|cleaning) / `issued` / `completed` / `failed`。**刻意不含**内部运维信息（DNS 凭据名、provider、内部 zone 名、ACME 账户标识、certificateId）——这是对外稳定契约，扩展时勿泄露内部细节。`message`/`reason` 英文。
 
-### 定时续期与日志清理（Cron + 预约窗口调度）
+### 定时清理与续期（Cron + 预约窗口调度）
 
-除 pull 触发（消费者调 `/pki/v1/certificates/issue` 时按 `decide()` 顺带续期）外，还有主动定时续期。Cron Trigger（`wrangler.jsonc` `triggers.crons`，`0 */3 * * *`，每 3 小时，对齐 Let's Encrypt 3h 速率窗口）→ `server/index.ts` 的 `scheduled` handler 通过 `ctx.waitUntil` 执行 `scanAndRenew()`，并按 `log_retention_days` 清理过期 `ConsumerLog`。纯 D1 + `ctx.waitUntil`，无 Queue/DO/Workflow；日志清理不改变续期调度或 `/pki/v1` 契约。
+除 pull 触发（消费者调 `/pki/v1/certificates/issue` 时按 `decide()` 顺带续期）外，还有主动定时续期与闲置清理。Cron Trigger（`wrangler.jsonc` `triggers.crons`，`0 */3 * * *`，每 3 小时，对齐 Let's Encrypt 3h 速率窗口）→ `server/index.ts` 的 `scheduled` handler 通过 `ctx.waitUntil` 同一轮先执行 `cleanupIdleCertificates()`、再执行 `scanAndRenew()`，并独立并行按 `log_retention_days` 清理过期 `ConsumerLog`。纯 D1 + `ctx.waitUntil`，无 Queue/DO/Workflow；清理不改变续期调度或 `/pki/v1` 契约。
 
 - **预约窗口调度**（`server/core/pki/schedule.ts`，纯函数、有单测）：负载均衡在**签发时**做，非 cron 事后现算。每天切 8 个 3h 窗口（UTC 起点 `00:00/03:00/…/21:00`，全 UTC）。`windowStart(t)` floor 归一；`pickSlot(理论renewAt, load)` 从理论时点所在窗口**倒序**（往早）遍历前 7 天（`LOOKBACK_WINDOWS=56`）挑负载最小窗口，平局取最晚（最靠近理论时点）。只向早移 → 续得更早、离过期更远。
 - **唯一写入点**：`certificates.renewAt`（窗口对齐 ISO 时间戳，nullable，有 `Certificate_renewAt_idx` 索引）**只在 `runIssue` 落库那步计算 + 写入**（`loadWindowOccupancy` 查窗口占用 → `pickSlot`）。pull 与 cron 共用此路径 → 两条路自动一致；pull 提前续期后 `renewAt` 自动刷新到未来窗口。**严禁在别处重算 `renewAt`**（否则续过的行窗口停在过去，cron 反复重挑）。
 - **`scanAndRenew`**（`server/core/pki/cron.ts`）：只查 `renewAt IS NOT NULL AND renewAt <= now AND certificate != '' AND acmeAccountId != NULL`，按 `renewAt` 升序取前 `MAX_RENEW_PER_RUN`（10）张，逐张 `try/catch` 隔离续期。`renewAt IS NULL` 的行忽略（正常流程新签发都经唯一写入点带上 `renewAt`，无回填逻辑）。
 - **并发安全**：cron 续期复用 pull 的 `ResourceLock`——每张先 `acquire` 域名锁，拿不到（正被 pull 或另一 cron 占用）即跳过、不等待。调 `runIssue` 省略 `emit`（`CertEvent` 仍写，无实时推流）。
 - **限量结转**：单轮超 `MAX_RENEW_PER_RUN` 的行 `renewAt` 仍在过去，下轮自然接续。这是超载优雅降级阀，勿绕过。承载：串行约 60s/张、10 张/轮，实际舒适 1000-2000 张；超此规模再演进（预约调度层不变，只换执行出口）。
+- **闲置证书清理**（`pki/cleanup.ts`）：同一轮在 `scanAndRenew()` 之前最多清理 `MAX_CLEANUP_PER_RUN`（50）张，闲置基准 `COALESCE(lastFetchedAt, createdAt)`（`Certificate_lastActivity_idx` 索引）严格早于 `certificate_reclaim_wait_days` 截止点，最久未用优先，余量下轮结转。逐张取与签发/续期相同的域名锁，拿不到即跳过；`DELETE` SQL 再次核对闲置条件，避免查询后被获取仍误删。只硬删除本地 `Certificate` 行与私钥，不调用 CA 吊销、不删 CLI 文件 / Caddy 缓存 / Kubernetes Secret，后续真实 issue 可重签。上线前已存在且按 `createdAt` 超阈值的行立即符合条件，无回填或宽限期。
 - **本地触发 cron**：`@cloudflare/vite-plugin` 下 `/__scheduled` 会命中 SPA fallback**不触发** scheduled，须用 `curl "http://localhost:<port>/cdn-cgi/handler/scheduled?cron=0+*/3+*+*+*"`。
 
 ### 全局配置（`server/core/settings/`）
@@ -125,6 +132,7 @@ KV 配置表 `Setting`（`key` 主键 + `value`）同时保存公开业务配置
 - 目录**非标准三件套**：`schema.ts`（公开已知 key 常量 `KEYS` + zod 对象 schema，key-value 表不与 API 对象 1:1，故**不做 `assert<Equals>` 行漂移断言**）+ `service.ts`（读写 + 分层默认，server-only）+ `routes.ts`（手写 `new Hono()`，非 CRUD）+ `index.ts`（`export * as setting from "./schema"`）。
 - 公开已知 key `renew_window_ratio`：默认 `pki/config.ts` `DEFAULT_RENEW_RATIO = 0.66`，`getRenewWindowRatio()` 校验 finite/>0/<1 才用，否则回退。
 - 公开已知 key `log_retention_days`：默认 30 天；空 / 非法回退 30，仅接受正整数且上限 3650。现有每 3 小时 cron 按它清理过期 `ConsumerLog`。
+- 公开已知 key `certificate_reclaim_wait_days`：证书回收等待天数，默认 180；空 / 非整数 / 超出 1–3650 一律回退 180，**没有禁用值**。`pki/reclaim.ts` `parseCertificateReclaimWaitDays()` 解析，`getCertificateReclaimWaitDays()` 供 cron 闲置清理读取。
 - 内部凭据 key：legacy `passkey_credential` 与每个新凭据的 `passkey_credential:<id>`，均保存单行 JSON `{id,public_key}`；每次认证从 D1 读取完整集合，不使用全局 insert-only 或 per-isolate 权威缓存。
 - 内部元数据 sidecar：`passkey_credential_meta:<id>` 保存登记快照与可空 Display Name，和认证 value 分离；它只服务管理展示，损坏或缺失不得影响登录。
 - 内部 key `auth_session_secret`：随机 32 字节，insert conflict 后 select 数据库权威值并做 per-isolate 缓存；session 签名使用此值，不依赖 env secret。轮换需 D1 操作并重启 / 部署，现有 session 全部失效。
@@ -133,11 +141,13 @@ KV 配置表 `Setting`（`key` 主键 + `value`）同时保存公开业务配置
 
 ### 消费者操作日志（`server/core/logs/`）
 
-审计消费者对外调用。表 `ConsumerLog`（`id`/`consumerId`/`event`/`description`/`createdAt`，追加写、不可变、无 `updatedAt`）。`event` 是英文机读 code（`certificate.list` / `certificate.issue`），`description` 是 zh-CN 人读文案（内部管理端，非对外契约）。管理端只读 `GET /api/logs?page&limit`（受 auth 保护）。
+审计消费者对外调用。表 `ConsumerLog`（`id`/`consumerId`/`acmeAccountId`/`event`/`description`/`createdAt`，追加写、不可变、无 `updatedAt`）。`event` 是英文机读 code（`certificate.list` / `certificate.issue`），`description` 是 zh-CN 人读文案（内部管理端，非对外契约）。管理端只读 `GET /api/logs?page&limit&consumerId&account`（受 auth 保护）。
 
-- 目录**非标准三件套**：`schema.ts`（列表项 zod，含 join 出的 `consumerName`）+ `service.ts`（`recordLog` 追加 + `listLogs` offset 分页 join `consumers` 富化）+ `routes.ts`（手写只读列表，`clampLimit`）+ `index.ts`（`export * as log`）。**不套 CRUD 工厂**（工厂强制 create/upsert schema，read-only 不合适）。
+- 目录**非标准三件套**：`schema.ts`（列表项 / facets / 筛选解析 / 展示 helper）+ `service.ts`（`recordLog` 追加 + `listLogs` offset 分页 + 筛选 + facets）+ `routes.ts`（手写只读列表，`clampLimit`）+ `index.ts`（`export * as log`）。**不套 CRUD 工厂**（工厂强制 create/upsert schema，read-only 不合适）。
 - **记录点 = 两个 `/pki/v1` 端点**（`pki/routes.ts` handler 内，用 `c.executionCtx.waitUntil(recordLog(...))` 异步写，不阻塞主响应、失败不影响 PKI 主流程）：`GET /pki/v1/certificates` → `certificate.list`；`POST /pki/v1/certificates/issue` → `certificate.issue`（description 含域名）。`lookup` 不记录。
-- consumer 可能已删 → `listLogs` leftJoin 得 `consumerName = null`，前端显示"（已删除）"不报错。
+- **事件时账户关联**：`acmeAccountId` 在记录时快照 Consumer 当前绑定（`consumer.acmeAccountId ?? ""`），以后改绑不回写。`NULL` = 功能上线前的历史未知，空串 = 事件发生时明确未绑定，两者不可合并，也不得按当前 Consumer 关系推测回填。
+- **列表与筛选**：列表按事件时 `acmeAccountId` leftJoin 当前 ACME 账户名——改名显示新名、账户删除显示「（已删除）」、事件时未绑定显示「未绑定」。`consumerId` / `account` 筛选可清空单选，同时设置按 AND；`account` 接受 `unknown` / `unbound` / 账户 ID。筛选同时作用于分页列表与 `count()`，不能只过滤当前页。facets 从日志中实际出现的关联 ID 生成，已删除实体仍可按 ID 筛选（「（已删除）+ 短 ID」）。
+- consumer 或账户可能已删 → join 名称为 `null`，前端显示删除态不报错。
 - **保留与清理**：`log_retention_days` 控制保留天数，现有每 3 小时 cron 删除过期行；`ConsumerLog_createdAt_idx` 支撑清理查询，由对应 Drizzle 迁移生成。只影响 `ConsumerLog`，不改变日志记录点或 PKI 行为。
 
 ### 每实体三件套（`server/core/<entity>/`）

@@ -13,6 +13,7 @@ import { logRoutes } from "@server/core/logs/routes";
 import { pruneExpiredLogs } from "@server/core/logs/service";
 import { requireAuth } from "@server/middlewares/auth";
 import { ErrorHandler } from "@acrux/server";
+import { cleanupIdleCertificates } from "@server/core/pki/cleanup";
 import { scanAndRenew } from "@server/core/pki/cron";
 
 export const app = new Hono()
@@ -39,7 +40,19 @@ export default {
     _env: Env,
     ctx: ExecutionContext,
   ) => {
-    ctx.waitUntil(scanAndRenew());
+    // 同一轮先完成闲置清理，再执行续期扫描；日志清理保持独立并行。
+    ctx.waitUntil(
+      (async () => {
+        try {
+          await cleanupIdleCertificates();
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : "Unknown error";
+          console.error(`[cron] Idle certificate cleanup failed: ${message}`);
+        }
+        await scanAndRenew();
+      })(),
+    );
     ctx.waitUntil(
       pruneExpiredLogs().catch((error) => {
         const message =

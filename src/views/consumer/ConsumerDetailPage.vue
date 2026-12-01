@@ -229,6 +229,22 @@ watch(id, () => void reload());
                 >
               </div>
             </DataItem>
+            <DataItem label="来源 CIDR">
+              <div class="flex w-full flex-col gap-1">
+                <div
+                  v-for="(cidr, i) in item.allowCidrs"
+                  :key="i"
+                  class="flex items-center gap-2"
+                >
+                  <CopyTag :value="cidr" variant="secondary" />
+                </div>
+                <span
+                  v-if="item.allowCidrs.length === 0"
+                  class="text-muted-foreground"
+                  >不限（未限制来源）</span
+                >
+              </div>
+            </DataItem>
             <DataItem label="创建时间">
               <DateFormatter :value="item.createdAt" />
             </DataItem>

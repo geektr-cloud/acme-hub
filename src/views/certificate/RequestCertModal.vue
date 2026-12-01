@@ -134,19 +134,40 @@ function cancel() {
             </SelectItem>
           </SelectContent>
         </Select>
+      </div>
+
+      <div v-if="selectedClient" class="flex flex-col gap-1.5">
+        <span class="text-sm font-medium">授权范围</span>
         <div
-          v-if="selectedClient?.allow.length"
-          class="flex flex-wrap gap-1 mt-1"
+          v-if="selectedClient.allow.length || selectedClient.allowCidrs.length"
+          class="flex flex-wrap gap-1"
         >
           <Badge
             v-for="(rule, i) in selectedClient.allow"
-            :key="i"
+            :key="`allow-${i}`"
             variant="outline"
             class="text-xs"
           >
             {{ rule.type }}:{{ rule.pattern }}
           </Badge>
+          <Badge
+            v-for="(cidr, i) in selectedClient.allowCidrs"
+            :key="`cidr-${i}`"
+            variant="outline"
+            class="font-mono text-xs"
+          >
+            {{ cidr }}
+          </Badge>
         </div>
+        <span v-else class="text-xs text-muted-foreground">
+          未限制域名与来源
+        </span>
+        <span
+          v-if="selectedClient.allowCidrs.length"
+          class="text-xs text-muted-foreground"
+        >
+          来源限制按请求的客户端 IP 生效，当前浏览器请求同样受限。
+        </span>
       </div>
 
       <div class="flex flex-col gap-1.5">

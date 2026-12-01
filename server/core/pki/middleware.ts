@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { HttpErr } from "@acrux/server";
 import { db, schema } from "@server/db";
 import type { Consumer } from "@server/db/schema";
+import { isSourceAllowed } from "@server/core/consumers/cidr";
 
 export type PkiEnv = {
   Variables: { consumer: Consumer };
@@ -21,6 +22,12 @@ export const requireConsumer = createMiddleware<PkiEnv>(async (c, next) => {
     .where(eq(schema.consumers.token, token))
     .limit(1);
   if (!row) throw HttpErr(401, "unauthorized");
+
+  // 只信任 Cloudflare 边缘写入的 CF-Connecting-IP，不解析可伪造的 X-Forwarded-For。
+  const sourceIp = c.req.header("CF-Connecting-IP");
+  if (!isSourceAllowed(row.allowCidrs, sourceIp)) {
+    throw HttpErr(403, "source address not allowed");
+  }
 
   c.set("consumer", row);
   return next();

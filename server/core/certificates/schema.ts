@@ -17,6 +17,8 @@ const csr = z.string();
 const acmeAccountId = z.uuid().nullable();
 const certHash = z.string();
 const renewAt = z.string().nullable();
+// 服务端维护的证书材料获取时间；由 PKI 发送路径写入，不经 API body 提交。
+const lastFetchedAt = z.string().nullable();
 const createdAt = z.string();
 const updatedAt = z.string();
 
@@ -34,6 +36,7 @@ export const certificate = z.object({
   acmeAccountId,
   certHash,
   renewAt,
+  lastFetchedAt,
   createdAt,
   updatedAt,
 });
@@ -52,6 +55,7 @@ export const newItem = (): Certificate => ({
   acmeAccountId: null,
   certHash: "",
   renewAt: null,
+  lastFetchedAt: null,
   createdAt: "",
   updatedAt: "",
 });
@@ -60,11 +64,16 @@ export const newItem = (): Certificate => ({
 // 证书由签发流程生成，UI 只读；这些 body 供未来的签发逻辑写入使用。
 
 export const create = {
-  body: certificate.omit({ id: true, createdAt: true, updatedAt: true }),
+  body: certificate.omit({
+    id: true,
+    lastFetchedAt: true,
+    createdAt: true,
+    updatedAt: true,
+  }),
 };
 
 export const upsert = {
   body: certificate
     .extend({ id: z.union([id, z.literal("")]).optional() })
-    .omit({ createdAt: true, updatedAt: true }),
+    .omit({ lastFetchedAt: true, createdAt: true, updatedAt: true }),
 };

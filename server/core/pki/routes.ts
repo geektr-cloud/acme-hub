@@ -8,6 +8,7 @@ import type { PkiEnv } from "./middleware";
 import * as pkiSchema from "./schema";
 import { requestCert, listCerts, matchCert } from "./core";
 import { renewAt, cacheControl } from "./decide";
+import { confirmCertificateFetched } from "./fetch-activity";
 import { getRenewWindowRatio } from "../settings/service";
 import { recordLog } from "../logs/service";
 
@@ -19,6 +20,7 @@ export const pkiRoutes = new Hono<PkiEnv>()
     c.executionCtx.waitUntil(
       recordLog({
         consumerId: consumer.id,
+        acmeAccountId: consumer.acmeAccountId ?? "",
         event: "certificate.list",
         description: `获取证书列表，共 ${certs.length} 个`,
       }),
@@ -39,6 +41,8 @@ export const pkiRoutes = new Hono<PkiEnv>()
     const { cert: certRow } = match;
     const info = crypto.readCertificateInfo(certRow.certificate);
     const ra = renewAt(info, ratio);
+    // 成功返回完整材料前确认获取活动；行已删除或写入失败则不报告成功。
+    await confirmCertificateFetched(certRow.id);
     c.header("Cache-Control", cacheControl(ra));
     return c.json({
       commonName: certRow.commonName,
@@ -57,6 +61,7 @@ export const pkiRoutes = new Hono<PkiEnv>()
     c.executionCtx.waitUntil(
       recordLog({
         consumerId: consumer.id,
+        acmeAccountId: consumer.acmeAccountId ?? "",
         event: "certificate.issue",
         description: `获取证书，SAN: ${domains.join(", ")}`,
       }),

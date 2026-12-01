@@ -46,6 +46,7 @@ const removal = useConfirmPopover({
           <TableHead class="w-[140px]">ID</TableHead>
           <TableHead>名称</TableHead>
           <TableHead>规则数</TableHead>
+          <TableHead>来源 CIDR</TableHead>
           <TableHead>绑定账户</TableHead>
           <TableHead>更新</TableHead>
           <TableHead class="w-[100px]">操作</TableHead>
@@ -64,6 +65,9 @@ const removal = useConfirmPopover({
           <TableCell>{{ row.name || "(未命名)" }}</TableCell>
           <TableCell class="text-muted-foreground">{{
             row.allow.length
+          }}</TableCell>
+          <TableCell class="text-muted-foreground">{{
+            row.allowCidrs.length
           }}</TableCell>
           <TableCell>
             <Badge v-if="accountName(row.acmeAccountId)" variant="secondary">{{

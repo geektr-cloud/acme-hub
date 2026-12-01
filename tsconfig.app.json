@@ -3,6 +3,10 @@
   "include": ["env.d.ts", "src/**/*", "src/**/*.vue", "worker-configuration.d.ts"],
   "exclude": ["src/**/__tests__/*"],
   "compilerOptions": {
+    // ES2023 for typed `Array.prototype.toSorted`; only the lib types change,
+    // Vite still decides the emitted syntax target.
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+
     // Extra safety for array and object lookups, but may have false positives.
     "noUncheckedIndexedAccess": true,
 

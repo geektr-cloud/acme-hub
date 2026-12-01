@@ -2,10 +2,11 @@
 import { useCertificateStore } from "@/stores/certificates";
 import { IconBtn } from "@/components/acrux-ui/base";
 import { useConfirmPopover } from "@/components/acrux-ui/actions";
-import { DateFormatter, UUID } from "@/components/acrux-ui/display";
-import { Badge } from "@/components/ui/badge";
+import { DateFormatter, MultiLine, UUID } from "@/components/acrux-ui/display";
 import { Trash2 } from "@lucide/vue";
 import { useRouter } from "vue-router";
+import { mergeCertificateDomains } from "./domains";
+import { formatAbsoluteTimestamp } from "./time";
 import {
   Table,
   TableBody,
@@ -34,8 +35,8 @@ const removal = useConfirmPopover({
       <TableHeader>
         <TableRow>
           <TableHead class="w-[140px]">ID</TableHead>
-          <TableHead>通用名称</TableHead>
-          <TableHead>SAN</TableHead>
+          <TableHead class="w-[320px] min-w-[200px] text-right">域名</TableHead>
+          <TableHead>最近获取</TableHead>
           <TableHead>更新</TableHead>
           <TableHead class="w-[100px]">操作</TableHead>
         </TableRow>
@@ -50,14 +51,22 @@ const removal = useConfirmPopover({
           <TableCell @click.stop>
             <UUID :value="row.id" :copy="false" />
           </TableCell>
-          <TableCell class="font-mono">{{
-            row.commonName || "(无)"
-          }}</TableCell>
-          <TableCell>
-            <Badge v-if="row.sans.length" variant="secondary">{{
-              row.sans.length
-            }}</Badge>
-            <span v-else class="text-muted-foreground">—</span>
+          <TableCell class="w-[320px] min-w-[200px] whitespace-normal">
+            <MultiLine
+              :value="
+                mergeCertificateDomains(row.commonName, row.sans).join('\n')
+              "
+              class="items-end text-right font-mono"
+            />
+          </TableCell>
+          <TableCell class="text-muted-foreground">
+            <DateFormatter
+              v-if="row.lastFetchedAt"
+              :value="row.lastFetchedAt"
+              format="distance"
+              :title="formatAbsoluteTimestamp(row.lastFetchedAt)"
+            />
+            <span v-else>从未获取</span>
           </TableCell>
           <TableCell class="text-muted-foreground">
             <DateFormatter :value="row.updatedAt" format="distance" />

@@ -13,6 +13,7 @@ describe("log_retention_days setting", () => {
       settings.parse({
         renew_window_ratio: "0.66",
         log_retention_days: "30",
+        certificate_reclaim_wait_days: "180",
       }).log_retention_days,
     ).toBe("30");
   });
