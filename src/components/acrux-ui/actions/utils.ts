@@ -8,7 +8,7 @@ import {
   ref,
   useId,
 } from "vue";
-import { useModal } from "vue-final-modal";
+import { useModal, VueFinalModal } from "vue-final-modal";
 import { Card, CardContent } from "@/components/ui/card";
 
 /** 表单组件必须接收的 id（undefined 表示新建）。 */
@@ -40,10 +40,6 @@ export interface UseFormModelOptions {
   onClosed?: () => void;
 }
 
-const AsyncVueFinalModal = defineAsyncComponent(
-  async () => (await import("vue-final-modal")).VueFinalModal,
-);
-
 export const useFormModel = (
   loader: FormModelLoader,
   options: UseFormModelOptions = {},
@@ -56,7 +52,7 @@ export const useFormModel = (
     setup() {
       return () =>
         h(
-          AsyncVueFinalModal,
+          VueFinalModal,
           {
             class: "flex overflow-y-auto py-[10vh]",
             contentClass: "m-auto flex w-full flex-col max-w-5xl px-4",

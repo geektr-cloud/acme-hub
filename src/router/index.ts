@@ -1,17 +1,5 @@
 import { createRouter, createWebHistory } from "vue-router";
-import LoginPage from "../views/auth/LoginPage.vue";
-import CertificatePage from "../views/certificate/CertificatePage.vue";
-import CertificateDetailPage from "../views/certificate/CertificateDetailPage.vue";
-import ConsumerPage from "../views/consumer/ConsumerPage.vue";
-import ConsumerDetailPage from "../views/consumer/ConsumerDetailPage.vue";
-import AcmeAccountPage from "../views/acme-account/AcmeAccountPage.vue";
-import AcmeAccountDetailPage from "../views/acme-account/AcmeAccountDetailPage.vue";
-import DnsCredentialPage from "../views/dns-credential/DnsCredentialPage.vue";
-import DnsCredentialDetailPage from "../views/dns-credential/DnsCredentialDetailPage.vue";
-import DomainPage from "../views/domain/DomainPage.vue";
-import DomainDetailPage from "../views/domain/DomainDetailPage.vue";
-import SettingPage from "../views/setting/SettingPage.vue";
-import LogPage from "../views/log/LogPage.vue";
+import { useAuthStore } from "@/stores/auth";
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -19,7 +7,7 @@ const router = createRouter({
     {
       path: "/login",
       name: "login",
-      component: LoginPage,
+      component: () => import("../views/auth/LoginPage.vue"),
       meta: { public: true },
     },
     {
@@ -29,69 +17,70 @@ const router = createRouter({
     {
       path: "/certificates",
       name: "certificates",
-      component: CertificatePage,
+      component: () => import("../views/certificate/CertificatePage.vue"),
     },
     {
       path: "/certificates/:id",
       name: "certificate-detail",
-      component: CertificateDetailPage,
+      component: () => import("../views/certificate/CertificateDetailPage.vue"),
     },
     {
       path: "/consumers",
       name: "consumers",
-      component: ConsumerPage,
+      component: () => import("../views/consumer/ConsumerPage.vue"),
     },
     {
       path: "/consumers/:id",
       name: "consumer-detail",
-      component: ConsumerDetailPage,
+      component: () => import("../views/consumer/ConsumerDetailPage.vue"),
     },
     {
       path: "/acme-accounts",
       name: "acme-accounts",
-      component: AcmeAccountPage,
+      component: () => import("../views/acme-account/AcmeAccountPage.vue"),
     },
     {
       path: "/acme-accounts/:id",
       name: "acme-account-detail",
-      component: AcmeAccountDetailPage,
+      component: () =>
+        import("../views/acme-account/AcmeAccountDetailPage.vue"),
     },
     {
       path: "/dns-credentials",
       name: "dns-credentials",
-      component: DnsCredentialPage,
+      component: () => import("../views/dns-credential/DnsCredentialPage.vue"),
     },
     {
       path: "/dns-credentials/:id",
       name: "dns-credential-detail",
-      component: DnsCredentialDetailPage,
+      component: () =>
+        import("../views/dns-credential/DnsCredentialDetailPage.vue"),
     },
     {
       path: "/domains",
       name: "domains",
-      component: DomainPage,
+      component: () => import("../views/domain/DomainPage.vue"),
     },
     {
       path: "/domains/:id",
       name: "domain-detail",
-      component: DomainDetailPage,
+      component: () => import("../views/domain/DomainDetailPage.vue"),
     },
     {
       path: "/settings",
       name: "settings",
-      component: SettingPage,
+      component: () => import("../views/setting/SettingPage.vue"),
     },
     {
       path: "/logs",
       name: "logs",
-      component: LogPage,
+      component: () => import("../views/log/LogPage.vue"),
     },
   ],
 });
 
 router.beforeEach(async (to) => {
   if (to.meta.public) return true;
-  const { useAuthStore } = await import("@/stores/auth");
   const auth = useAuthStore();
   if (!auth.ready) await auth.check();
   if (!auth.authenticated) {

@@ -2,25 +2,23 @@ import { type ClientResponse, hc } from "hono/client";
 import type { AppType } from "@server/index";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { setResponseInterceptor } from "@acrux/core";
+import { useAuthStore } from "@/stores/auth";
+import router from "@/router";
 
 export const client = hc<AppType>("/");
 export type AppResponse<T> = Promise<
   ClientResponse<T, ContentfulStatusCode, "json">
 >;
 
-// 401 → 清登录态并跳转 /login（带 next）。fire-and-forget：拦截器是同步的，动态导入异步执行。
+// 401 → 清登录态并跳转 /login（带 next）。拦截器是同步的，跳转 fire-and-forget。
 const handleUnauthorized = () => {
-  void Promise.all([import("@/stores/auth"), import("@/router")]).then(
-    ([{ useAuthStore }, { default: router }]) => {
-      useAuthStore().authenticated = false;
-      if (router.currentRoute.value.path !== "/login") {
-        void router.push({
-          path: "/login",
-          query: { next: router.currentRoute.value.fullPath },
-        });
-      }
-    },
-  );
+  useAuthStore().authenticated = false;
+  if (router.currentRoute.value.path !== "/login") {
+    void router.push({
+      path: "/login",
+      query: { next: router.currentRoute.value.fullPath },
+    });
+  }
 };
 
 // 把 401 处理注入 @acrux/core 的 useHonoApi，使所有 store 调用统一享有重定向行为。
