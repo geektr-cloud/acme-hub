@@ -1,11 +1,9 @@
 import {
   createPasskeyCredentialStore,
   type PasskeyCredentialConfig,
+  type PubKeyPasskeyCompletionInput,
+  type PubKeyPasskeyCompletionResult,
 } from "@acrux/auth/server";
-import {
-  passkeyRegistrationMetadataSchema,
-  type PasskeyRegistrationMetadata,
-} from "./passkey-metadata";
 
 export const PASSKEY_SETTING_KEY = "passkey_credential";
 export const PASSKEY_SETTING_PREFIX = `${PASSKEY_SETTING_KEY}:`;
@@ -65,48 +63,38 @@ export const parseWirePasskeyCredential = (
   }
 };
 
-export interface PasskeyRegistration {
-  credential: PasskeyCredentialConfig;
-  metadata?: PasskeyRegistrationMetadata;
+export interface PasskeyRegistrationPersistence {
+  persistCredential: (
+    credential: PasskeyCredentialConfig,
+  ) => Promise<"stored" | "conflict" | "corrupt">;
+  persistMetadata: (
+    id: string,
+    metadata: NonNullable<PubKeyPasskeyCompletionInput["metadata"]>,
+  ) => Promise<void>;
 }
 
 /**
- * PGP 路由已验签并返回 200；此函数只从克隆请求中提取同一凭据与展示元数据。
- * metadata 不进入 proof、公钥或认证配置；旧客户端不提供时保持缺省。
+ * 包已完成 proof、PGP 与凭据边界校验。这里只执行 acme-hub 的 root 门禁和
+ * D1 完成顺序；持久化异常继续抛出，由包统一映射为 500。
  */
-export const parseRegistration = (
-  body: unknown,
-): PasskeyRegistration | undefined => {
-  if (!isRecord(body)) return undefined;
-  const credential = parseWirePasskeyCredential(body.credential);
-  if (!credential) return undefined;
-  if (body.metadata === undefined) return { credential };
+export const completePasskeyRegistration = async (
+  { credential, metadata, proof }: PubKeyPasskeyCompletionInput,
+  persistence: PasskeyRegistrationPersistence,
+): Promise<PubKeyPasskeyCompletionResult> => {
+  // 受信 PGP 签名只证明消息来源；acme-hub 还要求 legacy proof username 固定为 root。
+  if (!("username" in proof) || proof.username !== "root") return "forbidden";
 
-  const metadata = passkeyRegistrationMetadataSchema.safeParse(body.metadata);
-  return metadata.success ? { credential, metadata: metadata.data } : undefined;
-};
+  const persisted = await persistence.persistCredential(credential);
+  if (persisted === "conflict") return "conflict";
+  if (persisted === "corrupt") {
+    throw new Error("Passkey credential storage is corrupt");
+  }
 
-export const parseRegistrationCredential = (
-  body: unknown,
-): PasskeyCredentialConfig | undefined => parseRegistration(body)?.credential;
-
-/**
- * 仅在 inner `createPubKeyPasskeyRoutes` 返回 200 后调用：包已完成完整 proof、
- * 时间窗、凭据绑定与 PGP 验签。这里只用已验 credential 后缀反推 username，
- * 做 acme-hub 的固定 `root` 授权比对，不能替代包解析。
- */
-export const isRootRegistration = (
-  body: unknown,
-  credential: PasskeyCredentialConfig,
-): boolean => {
-  if (!isRecord(body) || typeof body.message !== "string") return false;
-  const separator = body.message.indexOf(":");
-  if (separator <= 0) return false;
-
-  const remainder = body.message.slice(separator + 1);
-  const suffix = `:${credential.id}:${credential.publicKey}`;
-  if (!remainder.endsWith(suffix)) return false;
-  return remainder.slice(0, remainder.length - suffix.length) === "root";
+  if (metadata) {
+    // 先确认凭据已落库，再写独立 sidecar；失败可凭同一 proof 幂等重试补齐。
+    await persistence.persistMetadata(credential.id, metadata);
+  }
+  return "registered";
 };
 
 /**

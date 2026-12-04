@@ -1,10 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { PubKeyPasskeyCompletionInput } from "@acrux/auth/server";
 import {
   allowsAnonymousRegistration,
+  completePasskeyRegistration,
   decidePasskeyRegistration,
-  isRootRegistration,
-  parseRegistration,
-  parseRegistrationCredential,
   parseStoredPasskeyCredentials,
   passkeyCredentialSettingKey,
   PASSKEY_SETTING_KEY,
@@ -68,11 +67,6 @@ const credentialRow = (
   createdAt,
 });
 
-const registrationBody = (username: string) => ({
-  message: `018f2b5c-8d4e-7c3a-9b2d-4e5f60718293:${username}:${credential.id}:${credential.publicKey}`,
-  credential: { id: credential.id, public_key: credential.publicKey },
-});
-
 const registrationMetadata: PasskeyRegistrationMetadata = {
   aaguid: "00000000-0000-0000-0000-000000000000",
   fmt: "none",
@@ -81,6 +75,19 @@ const registrationMetadata: PasskeyRegistrationMetadata = {
   backed_up: false,
   device_type: "singleDevice",
 };
+
+const registrationInput = (
+  username = "root",
+  metadata?: PasskeyRegistrationMetadata,
+): PubKeyPasskeyCompletionInput => ({
+  credential,
+  proof: {
+    uuid: "018f2b5c-8d4e-7c3a-9b2d-4e5f60718293",
+    username,
+    timestamp: 1_767_225_600_000,
+  },
+  ...(metadata ? { metadata } : {}),
+});
 
 describe("stored passkey configuration", () => {
   it("treats no legacy or prefixed rows as unconfigured and opens anonymous gates", () => {
@@ -256,43 +263,122 @@ describe("PGP credential registration decisions", () => {
       "corrupt",
     );
   });
+});
 
-  it("extracts the exact validated credential from a cloned registration body", () => {
-    expect(
-      parseRegistrationCredential({
-        credential: { id: credential.id, public_key: credential.publicKey },
-      }),
-    ).toEqual(credential);
+describe("PGP registration completion", () => {
+  it("persists credential before metadata for a root proof", async () => {
+    const events: string[] = [];
+    const persistCredential = vi.fn(async () => {
+      events.push("credential");
+      return "stored" as const;
+    });
+    const persistMetadata = vi.fn(async () => {
+      events.push("metadata");
+    });
+
+    const result = await completePasskeyRegistration(
+      registrationInput("root", registrationMetadata),
+      { persistCredential, persistMetadata },
+    );
+
+    expect(result).toBe("registered");
+    expect(persistCredential).toHaveBeenCalledWith(credential);
+    expect(persistMetadata).toHaveBeenCalledWith(
+      credential.id,
+      registrationMetadata,
+    );
+    expect(events).toEqual(["credential", "metadata"]);
   });
 
-  it("parses legacy registration bodies without inventing metadata", () => {
-    expect(parseRegistration(registrationBody("root"))).toEqual({ credential });
-  });
+  it("rejects non-root proofs before any D1 write", async () => {
+    const persistCredential = vi.fn(async () => "stored" as const);
+    const persistMetadata = vi.fn(async () => undefined);
 
-  it("extracts validated registration metadata beside the same credential", () => {
-    expect(
-      parseRegistration({
-        ...registrationBody("root"),
-        metadata: registrationMetadata,
-      }),
-    ).toEqual({ credential, metadata: registrationMetadata });
-    expect(
-      parseRegistration({
-        ...registrationBody("root"),
-        metadata: { ...registrationMetadata, counter: -1 },
-      }),
-    ).toBeUndefined();
-  });
-
-  it("accepts the fixed root username after the inner route verified the proof", () => {
-    expect(isRootRegistration(registrationBody("root"), credential)).toBe(true);
-  });
-
-  it("rejects alice and every other non-root username", () => {
     for (const username of ["alice", "alice:root", "root:alice", " root"]) {
-      expect(isRootRegistration(registrationBody(username), credential)).toBe(
-        false,
-      );
+      await expect(
+        completePasskeyRegistration(registrationInput(username), {
+          persistCredential,
+          persistMetadata,
+        }),
+      ).resolves.toBe("forbidden");
     }
+
+    expect(persistCredential).not.toHaveBeenCalled();
+    expect(persistMetadata).not.toHaveBeenCalled();
+  });
+
+  it("omits the sidecar write when completion input has no metadata", async () => {
+    const persistCredential = vi.fn(async () => "stored" as const);
+    const persistMetadata = vi.fn(async () => undefined);
+
+    await expect(
+      completePasskeyRegistration(registrationInput(), {
+        persistCredential,
+        persistMetadata,
+      }),
+    ).resolves.toBe("registered");
+    expect(persistMetadata).not.toHaveBeenCalled();
+  });
+
+  it("maps a persistence conflict and skips metadata", async () => {
+    const persistCredential = vi.fn(async () => "conflict" as const);
+    const persistMetadata = vi.fn(async () => undefined);
+
+    await expect(
+      completePasskeyRegistration(
+        registrationInput("root", registrationMetadata),
+        { persistCredential, persistMetadata },
+      ),
+    ).resolves.toBe("conflict");
+    expect(persistMetadata).not.toHaveBeenCalled();
+  });
+
+  it("propagates corrupt storage and persistence failures for the package to map to 500", async () => {
+    const persistMetadata = vi.fn(async () => undefined);
+    await expect(
+      completePasskeyRegistration(registrationInput(), {
+        persistCredential: async () => "corrupt",
+        persistMetadata,
+      }),
+    ).rejects.toThrow("Passkey credential storage is corrupt");
+    expect(persistMetadata).not.toHaveBeenCalled();
+
+    await expect(
+      completePasskeyRegistration(registrationInput(), {
+        persistCredential: async () => {
+          throw new Error("D1 credential write failed");
+        },
+        persistMetadata,
+      }),
+    ).rejects.toThrow("D1 credential write failed");
+    expect(persistMetadata).not.toHaveBeenCalled();
+
+    await expect(
+      completePasskeyRegistration(
+        registrationInput("root", registrationMetadata),
+        {
+          persistCredential: async () => "stored",
+          persistMetadata: async () => {
+            throw new Error("D1 metadata write failed");
+          },
+        },
+      ),
+    ).rejects.toThrow("D1 metadata write failed");
+  });
+
+  it("forwards a non-RFC AAGUID from real completion input without a second UUID rejection", async () => {
+    const metadata = {
+      ...registrationMetadata,
+      aaguid: "d548826e-79b4-db40-a3d8-11116f7e8349",
+    };
+    const persistMetadata = vi.fn(async () => undefined);
+
+    await expect(
+      completePasskeyRegistration(registrationInput("root", metadata), {
+        persistCredential: async () => "stored",
+        persistMetadata,
+      }),
+    ).resolves.toBe("registered");
+    expect(persistMetadata).toHaveBeenCalledWith(credential.id, metadata);
   });
 });

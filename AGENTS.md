@@ -78,7 +78,7 @@ acme-hub **消费**以下来自 acrux 的能力，但**不拥有、不修改**�
 - **认证与元数据分离**：认证 value 始终保持 `{id,public_key}`；登记元数据与可空名称另存 sidecar `passkey_credential_meta:<id>`。sidecar 不参与认证集合解析，损坏或缺失只让管理展示降级，不影响登录。legacy 凭据没有登记快照，元数据字段显示 unknown。
 - **未配置 bootstrap**：没有任何凭据时，登录页只提供匿名 WebAuthn + 受信 PGP 授权流程。首个 bootstrap 不展示名称输入；注册成功不写 session，再用新 Passkey 完成 login verify 才写 session。
 - **已配置门禁与添加**：登录页只有 Passkey 按钮；设置页在有效管理 session 下可继续通过 WebAuthn + PGP 添加。匿名 register 端点关闭，匿名访问 `/api/auth/pubkey/*` 显式返回 JSON 401（不是旧方案的 404），不能落到 HTML 200 的 SPA fallback。
-- **登记一致性**：PGP 路由只用 staging store，D1 写入成功才算登记成功。同 id 同 public key 幂等，同 id 不同 public key 拒绝冲突；不能沿用全局 insert-only 或让 staging 状态污染真实认证集合。
+- **登记一致性**：PGP 路由用 `completeRegistration` 接收包已校验的 credential、metadata 与 parsed proof；先用 `proof.username === "root"` 门禁，再按 credential → metadata sidecar 顺序写 D1，全部完成才返回 200。非 root 在 D1 写入前返回 403。同 id 同 public key 幂等，同 id 不同 public key 拒绝冲突；不使用 staging store、请求克隆或验签后的二次 body/proof 解析，也不让临时内存状态污染真实认证集合。
 - **PGP keys 解析**：`GET /api/auth/pubkey/keys` 等待当前 per-isolate singleflight Promise 完成后返回真实结果或错误；失败后结束本次 singleflight，后续请求可重试。不得返回中间 `loading` 让前端卡住。
 - **登记元数据范围**：只在登记时快照 `aaguid` / `fmt` / `counter` / `transports` / `backup_eligible`（BE）/ `backed_up`（BS）/ `device_type`。`name` 是 sidecar 的独立可空字段，可之后通过 `PATCH /api/settings/passkeys/:id` 重命名或清空，不属于 Registration Metadata。
 - **信任与留存边界**：元数据只用于展示，不经 PGP 签名，不作为安全策略输入。`fmt` 为 `none`（attestation none）时，AAGUID / BE / BS / counter 不能作为厂商可信证明；C-MDS 命中也不提升其信任等级。不保存 raw attestation、`clientDataJSON`、extensions、IP 或 UA。
@@ -258,18 +258,21 @@ hook 返回**元组**（非对象访问器）：`const [items, status, refresh] 
 
 acme-hub 的**外部消费者**实现，各自独立 Go 项目，通过公开 `/pki/v1` 端点消费证书，**不属于 acme-hub 本体**（不在 `server/`、`src/` 内，改本体能力时勿动这些，反之亦然）。
 
-- **`integrations/acmehub-cli/`** — 证书拉取 CLI（Go，module `github.com/geektr-cloud/acme-hub/integrations/acmehub-cli`）。调 `POST /pki/v1/certificates/issue` 拉证书，支持文件输出 / Unix socket / 本地 HTTP server 模式。发布到 GitHub Releases（goreleaser，6 平台产物）。
-- **`integrations/caddy/`** — Caddy `tls.get_certificate` 插件（Go，module `github.com/geektr-cloud/acme-hub/integrations/caddy`）。跳过 CertMagic 的 ACME 流程，握手时调 `POST /pki/v1/certificates/issue` 拉证书，用 `fullchain + privateKey` 建 `tls.Certificate`，按响应 `Cache-Control: max-age` 缓存，续期决策全交 acme-hub。发布到 GitHub Releases（xcaddy 交叉编译，4 平台产物）。
-- **`integrations/kubernetes/`** — Kubernetes operator **acmehub-syncer**（Go，module `github.com/geektr-cloud/acme-hub/integrations/kubernetes`，kubebuilder + controller-runtime）。把 acme-hub 证书同步进集群 TLS Secret，供 Ingress/Gateway 引用。k8s 本质是 acme-hub 的又一个 consumer，与 Caddy 插件同心智。
+- **`integrations/acmehub-sdk/`** — 共享 Go module（`github.com/geektr-cloud/acme-hub/integrations/acmehub-sdk`，Go 1.24、standard-library-only）。唯一公共 operation 是 JSON `POST /pki/v1/certificates/issue`：统一 endpoint policy、专用代理、禁止 redirect、bounded HTTP/error handling、Certificate Material 校验与 cache metadata parsing。endpoint/token 随调用传入；SDK 不读 env，不拥有配置、续期、重试、缓存、SSE、list/lookup 或 Consumer 生命周期。决策见 [ADR 0010](docs/adr/0010-shared-acmehub-sdk.md)。
+- **`integrations/acmehub-cli/`** — 证书拉取 CLI（Go，module `github.com/geektr-cloud/acme-hub/integrations/acmehub-cli`）。通过 `acmehub-sdk` 拉证书，支持文件输出 / Unix socket / 本地 HTTP server 模式。发布到 GitHub Releases（goreleaser，6 平台产物）。
+- **`integrations/caddy/`** — Caddy `tls.get_certificate` 插件（Go，module `github.com/geektr-cloud/acme-hub/integrations/caddy`）。跳过 CertMagic 的 ACME 流程，握手时通过 `acmehub-sdk` 拉证书并传播 handshake context，用 `fullchain + privateKey` 建 `tls.Certificate`，按 SDK 返回的 `MaxAge` 做本地 TTL cache，续期决策全交 acme-hub。发布到 GitHub Releases（xcaddy 交叉编译，4 平台产物）。
+- **`integrations/kubernetes/`** — Kubernetes operator **acmehub-syncer**（Go，module `github.com/geektr-cloud/acme-hub/integrations/kubernetes`，kubebuilder + controller-runtime）。通过本地 `internal/acmehub` adapter 组合 credential Secret、endpoint allowlist 与 `acmehub-sdk`，再把证书同步进集群 TLS Secret，供 Ingress/Gateway 引用。k8s 本质是 acme-hub 的又一个 consumer，与 Caddy 插件同心智。
   - 三个 CRD（group `acme.geektr.cloud/v1alpha1`）：`ClusterACMEHubConsumer`（cluster-scoped，token Secret 恒在 `--cluster-resource-namespace`，默认 `acmehub-system`）、`ACMEHubConsumer`（namespaced）、`ACMEHubCertificate`（namespaced，声明 `domains` + `consumerRef` + `secretName`）。
-  - Consumer spec 存 `endpoint`（非敏感）+ `secretRef`（指向含 `token` key 的 Secret）。
+  - Consumer spec 只存 `secretRef`；endpoint（非敏感）与 token 同住在被引用的 credential Secret（ADR 0001）。
   - reconcile：解析 consumer → 调 issue → 幂等写 `kubernetes.io/tls` Secret（用 `fullchain`）→ ownerRef 级联 GC → 按证书寿命 **0.9** 触发续期（`RequeueAfter`）；失败走 **36s→3h** 指数退避 RateLimiter。
   - 发布：镜像 `ghcr.io/geektr-cloud/acme-hub/acmehub-syncer` 多架构（docker buildx + GitHub Actions cache）；Helm chart → GitHub Pages（`https://geektr-cloud.github.io/acme-hub`）。测试：纯逻辑单测 + envtest 集成测。
   - **安全**：issue 返回含私钥，写进 Secret = 私钥落 etcd（建议开 etcd 加密 + 收窄 RBAC）；operator 到 acme-hub 必须走 HTTPS。
 
-**共通模型**：所有集成都是"持 consumer token、调 issue 端点、消费完整证书材料"的外部主体。acme-hub 持钥、管缓存、判续期；集成侧只搬运。新增集成沿用此模型，勿在集成里重造续期/缓存逻辑。
+**共通模型**：所有集成都是"持 consumer token、调 issue 端点、消费 **Certificate Material**"的外部主体。公共协议只由 `acmehub-sdk` 实现；CLI 的落盘/Hook/daemon、Caddy 的 SNI/profile/TTL cache、Kubernetes 的 credential/reconcile/Managed TLS Secret policy 都留在各自 Consumer，禁止为了相似算术再抽共享 renewal/retry/cache module。
 
-**发版流程**：monorepo 下三组件独立发版，tag 方案 `integrations/<dir>/v*`（Go submodule 惯例）。`.github/workflows/` 6 份（cli/caddy/syncer × ci/release），`paths` 过滤触发。CI 全启用缓存（Go `setup-go` 内置 + Docker `type=gha`）。goreleaser 需临时 semver tag（workflow 自动创建 `v*` 从带前缀 tag 剥出）。
+**Endpoint 安全**：三个 Consumer 默认只接受 HTTPS，并完全禁止 redirect（配置最终 issue origin，不依赖跳转）。`ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP=true` 只放开 `localhost` / loopback IP literal 的 HTTP 供本地开发测试，非法值 fail closed，且不能与 `ACME_HUB_PROXY` 叠加；不得用 `InsecureSkipVerify` 代替此例外。env 由 Consumer 读取，SDK 只接收显式 policy。
+
+**Workspace / 发版流程**：`integrations/go.work` 永久收录四个独立 Go modules，供本地开发；CI / release 必须 `GOWORK=off` 验证真实依赖图，不提交相对路径 `replace`。tag 方案 `integrations/<dir>/v*`（Go submodule 惯例）；必须先发布 Consumer 所需的 `acmehub-sdk` 版本，再发布 Consumer。`.github/workflows/` 7 份（sdk ci + cli/caddy/syncer × ci/release），`paths` 过滤触发；SDK 与 `integrations/go.work*` 变化也要触发 Consumer CI。CI 全启用缓存（Go `setup-go` 内置 + Docker `type=gha`）。goreleaser 需临时 semver tag（workflow 自动创建 `v*` 从带前缀 tag 剥出）。
 
 ## 数据库 / Drizzle
 

@@ -16,7 +16,7 @@ ADR 0004 的单 Passkey、全局 insert-only 与 isolate 水合模型不支持�
 - 所有 `passkey_credential` 及其前缀记录，以及 `auth_session_secret`，都属于内部认证状态，不进入公开 `KEYS`，不经通用 `GET/PUT /api/settings` 回显或修改，也不写日志。
 - 每次认证都从 D1 读取 legacy 与分 id 记录，构造新的内存 store。不得把 per-isolate 缓存当作凭据集合的权威来源；新增与删除跨 isolate 生效，无需重启或部署。
 - 按 credential ID 合并时，同 id 同 public key 的重复写入幂等成功，同 id 不同 public key 拒绝为冲突。任一凭据记录损坏均 fail closed，不得跳过损坏记录、开放替代登录或匿名 bootstrap。
-- PGP 验签继续使用 staging store，登记结果以 D1 写入成功为准；staging 状态不能直接成为登录接受的凭据。
+- PGP 路由通过 `completeRegistration` 完成宿主登记：包先做 proof、PGP 与凭据校验，回调再以 parsed proof 的 `username === "root"` 做门禁，依次写凭据与元数据 sidecar，全部成功后才返回 200。登记结果以 D1 写入成功为准，不使用 staging store，也不让临时内存状态成为登录接受的凭据。
 
 ### 登记与匿名门禁
 

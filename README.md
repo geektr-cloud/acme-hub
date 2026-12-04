@@ -14,13 +14,14 @@ ACME 证书管理中枢。Cloudflare Worker 单体应用，Vue 3 SPA + Hono JSON
 
 ## 集成（`integrations/`）
 
-acme-hub 的外部消费者实现，各自独立项目：
+acme-hub 的外部消费者实现，各自独立 Go module：
 
+- **`acmehub-sdk`**（Go 1.24，仅标准库）— 三个 Consumer 共用的 issue、传输与 Certificate Material 校验 module。[→ 使用](./integrations/acmehub-sdk/README.md)
 - **`acmehub-cli`**（Go）— 证书拉取 CLI，支持文件输出、Unix socket、本地 HTTP server 模式。[→ 安装](https://github.com/geektr-cloud/acme-hub/releases)
-- **`caddy-acme-hub`**（Go）— Caddy `tls.get_certificate` 插件，TLS 握手时调 acme-hub 拉证书。[→ 构建](./integrations/caddy/README.md)
+- **`caddy-acme-hub`**（Go）— Caddy `tls.get_certificate` 插件，TLS 握手时通过 SDK 拉证书。[→ 构建](./integrations/caddy/README.md)
 - **`acmehub-syncer`**（Go）— Kubernetes operator，把 acme-hub 证书同步进集群 TLS Secret。[→ 部署](https://github.com/geektr-cloud/acme-hub/tree/main/integrations/kubernetes) | [Helm chart](https://geektr-cloud.github.io/acme-hub)
 
-三个 Go 客户端都支持 `ACME_HUB_PROXY`（`http` / `https` / `socks5`），仅作用于对 acme-hub 的请求，不影响其他 HTTP 流量。
+三个 Consumer 默认只使用 HTTPS 并拒绝所有 redirects，也都支持 `ACME_HUB_PROXY`（`http` / `https` / `socks5`），仅作用于对 acme-hub 的请求。本地 loopback HTTP 例外、永久 workspace 与发布顺序见 [integrations/README.md](./integrations/README.md)。
 
 ## 技术栈
 
@@ -67,7 +68,7 @@ CFPAL_ENDPOINT=
 
 ### 无凭据 bootstrap
 
-没有任何 Passkey 时，登录页开放匿名 WebAuthn attestation + 受信 PGP detached signature bootstrap。验签并写入 D1 后仍**不建立 session**，必须再用新 Passkey 完成 login verify，才获得 `passkey:root` signed session cookie。PGP 验签使用 staging store，登记结果以 D1 写入成功为准。首个 bootstrap 不展示名称输入，Display Name 可在登记后补设或重命名。
+没有任何 Passkey 时，登录页开放匿名 WebAuthn attestation + 受信 PGP detached signature bootstrap。验签并写入 D1 后仍**不建立 session**，必须再用新 Passkey 完成 login verify，才获得 `passkey:root` signed session cookie。PGP 路由通过 `completeRegistration` 检查 parsed proof 的 root username，并依次写凭据与元数据；登记结果以 D1 写入成功为准，不使用 staging store。首个 bootstrap 不展示名称输入，Display Name 可在登记后补设或重命名。
 
 ### 已有凭据与添加
 
