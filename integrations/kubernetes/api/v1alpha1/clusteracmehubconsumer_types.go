@@ -6,8 +6,8 @@ import (
 
 // ClusterACMEHubConsumerSpec defines the desired state of ClusterACMEHubConsumer.
 type ClusterACMEHubConsumerSpec struct {
-	// SecretRef references a consumer credential Secret (endpoint and token)
-	// in the --cluster-resource-namespace.
+	// SecretRef references a consumer credential Secret (dsn, or endpoint and
+	// token) in the --cluster-resource-namespace.
 	// +kubebuilder:validation:Required
 	SecretRef SecretReference `json:"secretRef"`
 }

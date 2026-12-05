@@ -5,6 +5,7 @@ go 1.24
 require (
 	github.com/caddyserver/caddy/v2 v2.9.1
 	github.com/caddyserver/certmagic v0.21.7
+	github.com/geektr-cloud/acme-hub/integrations/acmehub-sdk v0.1.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 

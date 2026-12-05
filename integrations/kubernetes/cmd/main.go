@@ -73,7 +73,17 @@ func main() {
 		setupLog.Error(err, "invalid ACME_HUB_PROXY")
 		os.Exit(1)
 	}
-	allowedEndpoints, err := acmehub.ParseAllowedEndpoints(os.Getenv("ACME_HUB_ALLOWED_ENDPOINTS"))
+	allowInsecureLoopbackHTTP, err := acmehub.ParseAllowInsecureLoopbackHTTP(
+		os.Getenv("ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP"),
+	)
+	if err != nil {
+		setupLog.Error(err, "invalid ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP")
+		os.Exit(1)
+	}
+	allowedEndpoints, err := acmehub.ParseAllowedEndpoints(
+		os.Getenv("ACME_HUB_ALLOWED_ENDPOINTS"),
+		allowInsecureLoopbackHTTP,
+	)
 	if err != nil {
 		setupLog.Error(err, "invalid ACME_HUB_ALLOWED_ENDPOINTS")
 		os.Exit(1)
@@ -103,29 +113,32 @@ func main() {
 	}
 
 	if err = (&controller.ACMEHubCertificateReconciler{
-		Client:                   mgr.GetClient(),
-		Scheme:                   mgr.GetScheme(),
-		Recorder:                 mgr.GetEventRecorderFor("acmehubcertificate-controller"),
-		ClusterResourceNamespace: clusterResourceNamespace,
-		AcmeHubProxy:             acmeHubProxy,
-		AllowedEndpoints:         allowedEndpoints,
-		IssueTimeout:             issueTimeout,
-		MaxConcurrentReconciles:  maxConcurrentReconciles,
+		Client:                    mgr.GetClient(),
+		Scheme:                    mgr.GetScheme(),
+		Recorder:                  mgr.GetEventRecorderFor("acmehubcertificate-controller"),
+		ClusterResourceNamespace:  clusterResourceNamespace,
+		AcmeHubProxy:              acmeHubProxy,
+		AllowedEndpoints:          allowedEndpoints,
+		AllowInsecureLoopbackHTTP: allowInsecureLoopbackHTTP,
+		IssueTimeout:              issueTimeout,
+		MaxConcurrentReconciles:   maxConcurrentReconciles,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "ACMEHubCertificate")
 		os.Exit(1)
 	}
 	if err = (&controller.ACMEHubConsumerReconciler{
-		Client:           mgr.GetClient(),
-		AllowedEndpoints: allowedEndpoints,
+		Client:                    mgr.GetClient(),
+		AllowedEndpoints:          allowedEndpoints,
+		AllowInsecureLoopbackHTTP: allowInsecureLoopbackHTTP,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "ACMEHubConsumer")
 		os.Exit(1)
 	}
 	if err = (&controller.ClusterACMEHubConsumerReconciler{
-		Client:                   mgr.GetClient(),
-		ClusterResourceNamespace: clusterResourceNamespace,
-		AllowedEndpoints:         allowedEndpoints,
+		Client:                    mgr.GetClient(),
+		ClusterResourceNamespace:  clusterResourceNamespace,
+		AllowedEndpoints:          allowedEndpoints,
+		AllowInsecureLoopbackHTTP: allowInsecureLoopbackHTTP,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "ClusterACMEHubConsumer")
 		os.Exit(1)

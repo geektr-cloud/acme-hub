@@ -73,11 +73,15 @@ var _ = BeforeSuite(func() {
 
 	Expect(SetupIndexes(ctx, mgr)).To(Succeed())
 
-	testClient := acmehub.NewClient()
-	testClient.HTTPClient.Transport = &http.Transport{
-		// #nosec G402 -- tests use httptest's self-signed certificates.
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-	}
+	testClient, err := acmehub.New(acmehub.Config{
+		HTTPClient: &http.Client{
+			Transport: &http.Transport{
+				// #nosec G402 -- tests use httptest's self-signed certificates.
+				TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+			},
+		},
+	})
+	Expect(err).NotTo(HaveOccurred())
 
 	certReconciler := &ACMEHubCertificateReconciler{
 		Client:                   mgr.GetClient(),

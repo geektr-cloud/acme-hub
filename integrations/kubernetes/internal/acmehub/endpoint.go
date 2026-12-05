@@ -3,42 +3,17 @@ package acmehub
 import (
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
+
+	sdk "github.com/geektr-cloud/acme-hub/integrations/acmehub-sdk"
 )
 
-// ParseEndpoint validates an acme-hub base URL. Only HTTPS is accepted;
-// credentials, queries, and fragments are rejected so the endpoint cannot
-// silently change the request target or leak secrets through URL logging.
-func ParseEndpoint(raw string) (*url.URL, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return nil, fmt.Errorf("endpoint is empty")
-	}
-
-	u, err := url.Parse(raw)
-	if err != nil {
-		return nil, fmt.Errorf("parse endpoint: %w", err)
-	}
-	if u.Scheme != "https" {
-		return nil, fmt.Errorf("endpoint scheme must be https, got %q", u.Scheme)
-	}
-	if u.Host == "" {
-		return nil, fmt.Errorf("endpoint host is empty")
-	}
-	if u.User != nil {
-		return nil, fmt.Errorf("endpoint must not contain userinfo")
-	}
-	if u.RawQuery != "" || u.Fragment != "" {
-		return nil, fmt.Errorf("endpoint must not contain a query or fragment")
-	}
-
-	return u, nil
-}
-
-// ParseAllowedEndpoints parses a comma-separated allowlist of HTTPS origins.
-// An empty list allows every valid HTTPS endpoint. Paths are not allowed in the
-// allowlist: matching is by scheme, host, and port only.
-func ParseAllowedEndpoints(raw string) ([]string, error) {
+// ParseAllowedEndpoints parses a comma-separated allowlist of origins with the
+// same endpoint policy used for issuance. An empty list allows every valid
+// endpoint. Paths are not allowed in the allowlist: matching is by scheme,
+// host, and port only.
+func ParseAllowedEndpoints(raw string, allowInsecureLoopbackHTTP bool) ([]string, error) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil
 	}
@@ -50,11 +25,11 @@ func ParseAllowedEndpoints(raw string) ([]string, error) {
 		if part == "" {
 			continue
 		}
-		u, err := ParseEndpoint(part)
+		u, err := sdk.ParseEndpoint(part, allowInsecureLoopbackHTTP)
 		if err != nil {
 			return nil, fmt.Errorf("invalid allowed endpoint %q: %w", part, err)
 		}
-		if u.Path != "" && u.Path != "/" {
+		if u.Path != "" {
 			return nil, fmt.Errorf("allowed endpoint %q must be an origin, not a path", part)
 		}
 		origin := endpointOrigin(u)
@@ -67,11 +42,11 @@ func ParseAllowedEndpoints(raw string) ([]string, error) {
 	return allowed, nil
 }
 
-// IsEndpointAllowed validates an endpoint and checks it against an optional
-// allowlist. The allowlist is a list of origins, so a path on the actual
-// endpoint does not change the match.
-func IsEndpointAllowed(endpoint string, allowed []string) error {
-	u, err := ParseEndpoint(endpoint)
+// IsEndpointAllowed validates an endpoint with the shared policy and checks it
+// against an optional allowlist. The allowlist is a list of origins, so a path
+// on the actual endpoint does not change the match.
+func IsEndpointAllowed(endpoint string, allowed []string, allowInsecureLoopbackHTTP bool) error {
+	u, err := sdk.ParseEndpoint(endpoint, allowInsecureLoopbackHTTP)
 	if err != nil {
 		return err
 	}
@@ -86,6 +61,21 @@ func IsEndpointAllowed(endpoint string, allowed []string) error {
 		}
 	}
 	return fmt.Errorf("endpoint %q is not in the allowlist", origin)
+}
+
+// ParseAllowInsecureLoopbackHTTP parses ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP.
+// An empty value is false; any value that is not a valid boolean is an error so
+// a typo can never silently enable or disable the exception.
+func ParseAllowInsecureLoopbackHTTP(raw string) (bool, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return false, nil
+	}
+	value, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, fmt.Errorf("ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP: parse %q as boolean: %w", raw, err)
+	}
+	return value, nil
 }
 
 func endpointOrigin(u *url.URL) string {

@@ -5,16 +5,22 @@ on:
     branches: [main]
     paths:
       - "integrations/acmehub-cli/**"
+      - "integrations/acmehub-sdk/**"
+      - "integrations/go.work*"
       - ".github/workflows/cli-ci.yaml"
   pull_request:
     branches: [main]
     paths:
       - "integrations/acmehub-cli/**"
+      - "integrations/acmehub-sdk/**"
+      - "integrations/go.work*"
       - ".github/workflows/cli-ci.yaml"
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      GOWORK: "off"
     defaults:
       run:
         working-directory: integrations/acmehub-cli
@@ -34,4 +40,4 @@ jobs:
         run: go build ./...
 
       - name: Test
-        run: go test ./...
+        run: go test -race -shuffle=on -count=1 ./...

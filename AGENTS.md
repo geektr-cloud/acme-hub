@@ -14,7 +14,7 @@
 
 辅助模块：`settings`（全局配置，KV 表 + 默认值分层）、`logs`（消费者操作审计日志）。
 
-领域术语见 [GLOSSARY.md](GLOSSARY.md)；架构决策见 [docs/adr/](docs/adr/)（当前为 ADR 0001–0009）。
+领域术语见 [GLOSSARY.md](GLOSSARY.md)；架构决策见 [docs/adr/](docs/adr/)（当前为 ADR 0001–0011）。
 
 对外接口：`pki-v1`（`POST /pki/v1/certificates/issue`）—— 供外部消费者（Caddy 等）拉取/续期证书的公开端点，脱离 `/api` 前缀，见「架构 › 对外 PKI 端点」。
 
@@ -86,7 +86,7 @@ acme-hub **消费**以下来自 acrux 的能力，但**不拥有、不修改**�
 - **凭据管理**：`GET /api/settings/passkeys`、`PATCH /api/settings/passkeys/:id` 与 `DELETE /api/settings/passkeys/:id` 受管理 session 保护；PATCH 只修改 Display Name。允许删除任何凭据，包括最后一把；最后删除保留当前 session、不得自动 logout，并警告退出或 session 失效后必须重新 PGP bootstrap。
 - **授权范围**：所有管理端 `/api/*` 方法（含 `GET` / `HEAD`）都必须有有效 session；`/api/auth/*` 只允许最小必要的匿名登录、状态与无凭据 bootstrap 端点，不能整组无差别公开。**不采用** kitchen-sink 的匿名只读模型。
 - **对外 PKI 不变**：`/pki/v1` 不在 `/api` 下，继续用 consumer Bearer token（`requireConsumer`），与 session 无关；CLI / Caddy / Kubernetes integrations 不变。
-- **PUBLIC_ORIGIN 必须显式**：本地 `http://localhost:5173`，生产 `https://acme.geektr.cloud`。允许尾斜杠，使用前按 origin 规范化。用于 WebAuthn / PGP 同源校验与 `expectedOrigin`；Vite 下 Worker 看到的 origin 可能丢端口，不能依赖请求 origin。
+- **PUBLIC_ORIGIN 必须显式**：本地 `http://localhost:5173`，生产 `https://acme.geektr.cloud`。允许尾斜杠，使用前按 origin 规范化。用于 WebAuthn / PGP 同源校验与 `expectedOrigin`；Vite 下 Worker 看到的 origin 可能丢端口，不能依赖请求 origin。Vite 还通过 `define` 把构建环境 `PUBLIC_ORIGIN` 编译为 SPA 的 `__ACMEHUB_PUBLIC_ORIGIN__`，供 Consumer 详情生成 DSN；不能用浏览器地址兜底。
 - **升级与恢复**：旧 `API_TOKEN` / OIDC cookie 全部失效。仍有有效 session 时可在设置页恢复凭据；所有 Passkey 丢失且无可用 session、但 D1 仍有记录时，须删除 legacy 与所有 `passkey_credential:<id>` 行，再用受信 PGP 私钥 bootstrap，无需重启。生产仍需 HTTPS / localhost Secure Context 与边缘限流。
 
 **新建对外暴露的 endpoint 时**：管理端 endpoint 放 `/api/*`（自动受 auth 保护）；有意做成公开接口的，放 `/api` 之外（如 `/pki/v1`）并自带 Bearer 认证，必须显式说明并确认。
@@ -226,6 +226,7 @@ export const acmeAccountRoutes = createCrudRoutes({
 - 路由守卫查 `useAuthStore().authenticated`，未登录跳 `/login?next=`。`rpc()` 遇 401 也跳 `/login?next=`。
 - 登录页只从 `@acrux/auth` 根入口使用 Passkey / PubKey helpers 与 `PubKeyClient`，不复制 WebAuthn / PGP 协议。无凭据时只展示 PGP 授权 bootstrap，首个 bootstrap 不展示名称输入；注册成功不写 session，随后 login verify 才建立 `passkey:root` session。已有凭据时登录页只提供 Passkey 登录，设置页负责 session 保护下的添加、列表、重命名与删除；删除最后一把时保留当前 session 并展示恢复警告。
 - 设置页使用“通用”与“Passkey”页内 tabs，默认“通用”；隐藏 panel 保持挂载，切 tab 不卸载或重置内容。Passkey 专用展示组件默认呈现名称、厂商与型号等易读信息，Eye 按钮展开全部登记字段；unknown 与通用图标是正常降级状态，不是认证错误。
+- Consumer 详情保留 masked token、Copy 与 Rotate，并提供独立「复制 DSN」；DSN 按最新 Consumer 和编译期 `__ACMEHUB_PUBLIC_ORIGIN__` 即时生成，只作为复制按钮输入，不写入页面文本、store、日志或 D1，也不发送给 PKI。Rotate 前必须警告旧 Token 与旧 DSN 立即失效；成功后复制使用新值，非 2xx 必须显示失败。
 - 实体 Editor 用 `@/components/acrux-ui/actions` 的 `FormShell` 承载原生提交、`issues.validate`、`submit` 与保存状态，只有成功才发出 `close`；保存失败留在表单并用 display 组的 `Notice` 展示。表单宽度用 `w-full max-w-2xl`，不要恢复固定 `w-2xl`。
 
 ### Store（`src/stores/<entity>.ts`，一行式）
@@ -258,19 +259,21 @@ hook 返回**元组**（非对象访问器）：`const [items, status, refresh] 
 
 acme-hub 的**外部消费者**实现，各自独立 Go 项目，通过公开 `/pki/v1` 端点消费证书，**不属于 acme-hub 本体**（不在 `server/`、`src/` 内，改本体能力时勿动这些，反之亦然）。
 
-- **`integrations/acmehub-sdk/`** — 共享 Go module（`github.com/geektr-cloud/acme-hub/integrations/acmehub-sdk`，Go 1.24、standard-library-only）。唯一公共 operation 是 JSON `POST /pki/v1/certificates/issue`：统一 endpoint policy、专用代理、禁止 redirect、bounded HTTP/error handling、Certificate Material 校验与 cache metadata parsing。endpoint/token 随调用传入；SDK 不读 env，不拥有配置、续期、重试、缓存、SSE、list/lookup 或 Consumer 生命周期。决策见 [ADR 0010](docs/adr/0010-shared-acmehub-sdk.md)。
-- **`integrations/acmehub-cli/`** — 证书拉取 CLI（Go，module `github.com/geektr-cloud/acme-hub/integrations/acmehub-cli`）。通过 `acmehub-sdk` 拉证书，支持文件输出 / Unix socket / 本地 HTTP server 模式。发布到 GitHub Releases（goreleaser，6 平台产物）。
-- **`integrations/caddy/`** — Caddy `tls.get_certificate` 插件（Go，module `github.com/geektr-cloud/acme-hub/integrations/caddy`）。跳过 CertMagic 的 ACME 流程，握手时通过 `acmehub-sdk` 拉证书并传播 handshake context，用 `fullchain + privateKey` 建 `tls.Certificate`，按 SDK 返回的 `MaxAge` 做本地 TTL cache，续期决策全交 acme-hub。发布到 GitHub Releases（xcaddy 交叉编译，4 平台产物）。
+- **`integrations/acmehub-sdk/`** — 共享 Go module（`github.com/geektr-cloud/acme-hub/integrations/acmehub-sdk`，Go 1.24、standard-library-only）。统一拥有 DSN grammar、`ParseDSN` / `EncodeDSN`、round-trip 与 redaction；`DSNFromEnv()` 是可选 helper，读取并解析 `ACMEHUB_DSN`。唯一业务 operation 仍是 JSON `POST /pki/v1/certificates/issue`：统一 endpoint policy、专用代理、禁止 redirect、bounded HTTP/error handling、Certificate Material 校验与 cache metadata parsing。既有 `Client.Issue(ctx, endpoint, token, domains)` 和 `Config` transport 配置不变，endpoint/token 仍随 Issue 调用传入；SDK 不拥有 Consumer 配置、续期、重试、缓存、SSE、list/lookup 或 Consumer 生命周期。除上述 DSN helper 外不读 env：`ParseDSN` / `EncodeDSN` 只额外读取 test-only `ACMEHUB_DEBUG_INSECURE_HTTP_DSN`，`New` / `Client.Issue` 不读 env。决策见 [ADR 0010](docs/adr/0010-shared-acmehub-sdk.md) 与 [ADR 0011](docs/adr/0011-acmehub-dsn.md)。
+- **`integrations/acmehub-cli/`** — 证书拉取 CLI（Go，module `github.com/geektr-cloud/acme-hub/integrations/acmehub-cli`）。通过 `acmehub-sdk` 拉证书，支持文件输出 / Unix socket / 本地 HTTP server 模式。凭据可用 `dsn` / `ACMEHUB_DSN`，旧 `endpoint` + `token` 配置继续有效；同一配置来源同时提供 DSN 与任一旧字段时拒绝。发布到 GitHub Releases（goreleaser，6 平台产物）。
+- **`integrations/caddy/`** — Caddy `tls.get_certificate` 插件（Go，module `github.com/geektr-cloud/acme-hub/integrations/caddy`）。跳过 CertMagic 的 ACME 流程，握手时通过 `acmehub-sdk` 拉证书并传播 handshake context，用 `fullchain + privateKey` 建 `tls.Certificate`，按 SDK 返回的 `MaxAge` 做本地 TTL cache，续期决策全交 acme-hub。Caddyfile / JSON / YAML 使用 `dsn`，profile env 使用 `CADDY_ACMEHUB_DSN`、`CADDY_ACMEHUB_DEFAULT_DSN` 或 `CADDY_ACMEHUB_<UPPER>_DSN`；对应旧 endpoint/token 配置继续有效。同一来源混用 DSN 与 endpoint/token 时拒绝，不同来源的既有优先级不变。发布到 GitHub Releases（xcaddy 交叉编译，4 平台产物）。
 - **`integrations/kubernetes/`** — Kubernetes operator **acmehub-syncer**（Go，module `github.com/geektr-cloud/acme-hub/integrations/kubernetes`，kubebuilder + controller-runtime）。通过本地 `internal/acmehub` adapter 组合 credential Secret、endpoint allowlist 与 `acmehub-sdk`，再把证书同步进集群 TLS Secret，供 Ingress/Gateway 引用。k8s 本质是 acme-hub 的又一个 consumer，与 Caddy 插件同心智。
   - 三个 CRD（group `acme.geektr.cloud/v1alpha1`）：`ClusterACMEHubConsumer`（cluster-scoped，token Secret 恒在 `--cluster-resource-namespace`，默认 `acmehub-system`）、`ACMEHubConsumer`（namespaced）、`ACMEHubCertificate`（namespaced，声明 `domains` + `consumerRef` + `secretName`）。
-  - Consumer spec 只存 `secretRef`；endpoint（非敏感）与 token 同住在被引用的 credential Secret（ADR 0001）。
+  - Consumer spec 只存 `secretRef`；被引用的 credential Secret 可只存 `dsn`，或继续存旧 `endpoint`（非敏感）+ `token`，无需新增 CRD 字段（ADR 0001）。同一 Secret 同时提供 `dsn` 与任一旧 key 时拒绝；`ACME_HUB_ALLOWED_ENDPOINTS` 在 DSN 展开为 origin 后、发送请求前检查。
   - reconcile：解析 consumer → 调 issue → 幂等写 `kubernetes.io/tls` Secret（用 `fullchain`）→ ownerRef 级联 GC → 按证书寿命 **0.9** 触发续期（`RequeueAfter`）；失败走 **36s→3h** 指数退避 RateLimiter。
   - 发布：镜像 `ghcr.io/geektr-cloud/acme-hub/acmehub-syncer` 多架构（docker buildx + GitHub Actions cache）；Helm chart → GitHub Pages（`https://geektr-cloud.github.io/acme-hub`）。测试：纯逻辑单测 + envtest 集成测。
   - **安全**：issue 返回含私钥，写进 Secret = 私钥落 etcd（建议开 etcd 加密 + 收窄 RBAC）；operator 到 acme-hub 必须走 HTTPS。
 
-**共通模型**：所有集成都是"持 consumer token、调 issue 端点、消费 **Certificate Material**"的外部主体。公共协议只由 `acmehub-sdk` 实现；CLI 的落盘/Hook/daemon、Caddy 的 SNI/profile/TTL cache、Kubernetes 的 credential/reconcile/Managed TLS Secret policy 都留在各自 Consumer，禁止为了相似算术再抽共享 renewal/retry/cache module。
+**ACMEHub DSN**：正式格式为 `acmehub://<consumer-id>:<token>@<host>`；`host` 是 acme-hub 服务 hostname、可选 port 或带方括号的 IPv6 literal，不是证书域名，正式 scheme 始终映射 HTTPS。Consumer ID 必须是 UUID，但只是 non-authoritative 配置元数据；PKI 仍只发送 Bearer token，服务端不增加 ID 绑定检查。token 用 URL userinfo percent-encoding；拒绝 path、query、fragment 与额外 userinfo。DSN 是包含完整 token 的 secret，不包含证书域名或部署策略；解析错误与默认格式化必须脱敏。`ACMEHUB_DEBUG_INSECURE_HTTP_DSN=true` 只供测试让 loopback DSN 映射 HTTP，不是生产能力，也不自动放宽现有 transport policy。
 
-**Endpoint 安全**：三个 Consumer 默认只接受 HTTPS，并完全禁止 redirect（配置最终 issue origin，不依赖跳转）。`ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP=true` 只放开 `localhost` / loopback IP literal 的 HTTP 供本地开发测试，非法值 fail closed，且不能与 `ACME_HUB_PROXY` 叠加；不得用 `InsecureSkipVerify` 代替此例外。env 由 Consumer 读取，SDK 只接收显式 policy。
+**共通模型**：所有集成都是"持 DSN 或 consumer token、调 issue 端点、消费 **Certificate Material**"的外部主体。公共协议只由 `acmehub-sdk` 实现；CLI 的落盘/Hook/daemon、Caddy 的 SNI/profile/TTL cache、Kubernetes 的 credential/reconcile/Managed TLS Secret policy 都留在各自 Consumer，禁止为了相似算术再抽共享 renewal/retry/cache module。
+
+**Endpoint 安全**：三个 Consumer 默认只接受 HTTPS，并完全禁止 redirect（配置最终 issue origin，不依赖跳转）。`ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP=true` 只放开 `localhost` / loopback IP literal 的 HTTP 供本地开发测试，非法值 fail closed，且不能与 `ACME_HUB_PROXY` 叠加；不得用 `InsecureSkipVerify` 代替此例外。这些 `ACME_HUB_*` transport env 由 Consumer 读取，SDK 只接收显式 policy；DSN helper 的上述两个 env 是唯一例外。
 
 **Workspace / 发版流程**：`integrations/go.work` 永久收录四个独立 Go modules，供本地开发；CI / release 必须 `GOWORK=off` 验证真实依赖图，不提交相对路径 `replace`。tag 方案 `integrations/<dir>/v*`（Go submodule 惯例）；必须先发布 Consumer 所需的 `acmehub-sdk` 版本，再发布 Consumer。`.github/workflows/` 7 份（sdk ci + cli/caddy/syncer × ci/release），`paths` 过滤触发；SDK 与 `integrations/go.work*` 变化也要触发 Consumer CI。CI 全启用缓存（Go `setup-go` 内置 + Docker `type=gha`）。goreleaser 需临时 semver tag（workflow 自动创建 `v*` 从带前缀 tag 剥出）。
 
@@ -299,7 +302,7 @@ SQLite 注意：`ADD COLUMN ... NOT NULL DEFAULT '<lit>'` 支持；改列默认�
 - `DB` — D1 数据库 `main`（本地 dev 用占位 id），同时保存业务数据、公开 settings 与认证内部状态（含动态 `passkey_credential:<id>` 与 `passkey_credential_meta:<id>` key）。
 - `ASSETS` — `./dist` 静态资源。
 - `vars.INITIAL_PUBLIC_KEY` — 唯一 auth 信任源，固定为公开 PGP source `github:geektheripper`；不是 secret，不使用 `wrangler secret put`。用于无凭据 bootstrap 与已登录添加 Passkey 的 PGP 授权。
-- `vars.PUBLIC_ORIGIN` — 必须显式：本地 `http://localhost:5173`，生产 `https://acme.geektr.cloud`。允许尾斜杠，使用前按 origin 规范化；WebAuthn / PGP 同源校验与 `expectedOrigin` 都依赖它。
+- `vars.PUBLIC_ORIGIN` — 必须显式：本地 `http://localhost:5173`，生产 `https://acme.geektr.cloud`。允许尾斜杠，使用前按 origin 规范化；WebAuthn / PGP 同源校验与 `expectedOrigin` 都依赖它。Vite 构建优先读取构建环境，未提供时回退 `wrangler.jsonc` 的 `vars.PUBLIC_ORIGIN`，再经 `define` 注入 `__ACMEHUB_PUBLIC_ORIGIN__`；值必须是无 userinfo/path/query/fragment 的合法 absolute HTTP(S) origin，production build 只接受 HTTPS，两处都缺失或值非法时直接构建失败。
 - `vars.CFPAL_ENDPOINT` — cloudflare-pal dig 服务端点（`DigResolver` 用）。`wrangler.jsonc` 中设为空串（类型占位），`.dev.vars` 覆盖实际值（不设则用默认 `https://cloudflare-pal.geektr.cloud`）。注意代码中必须用 `||` 而非 `??` 做 fallback（空串不是 nullish）。
 - 不再配置 `API_TOKEN` 或 Cloudflare Access OIDC env。session secret 是 D1 内部 Setting，不是 Wrangler secret。
 - 加 binding：改 `wrangler.jsonc` → `pnpm cf-typegen` 刷新 `worker-configuration.d.ts`。不要把 secret 真实值写进仓库或日志。

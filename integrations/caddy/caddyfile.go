@@ -20,6 +20,11 @@ func (p *AcmeHubProvider) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
 
 	for d.NextBlock(0) {
 		switch d.Val() {
+		case "dsn":
+			if !d.AllArgs(&p.DSN) {
+				return d.ArgErr()
+			}
+			p.dsnSet = true
 		case "endpoint":
 			if !d.AllArgs(&p.Endpoint) {
 				return d.ArgErr()

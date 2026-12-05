@@ -5,6 +5,11 @@ on:
     tags:
       - "integrations/kubernetes/v*"
 
+env:
+  # Docker builds its own isolated context; keep every job on the published
+  # module graph instead of a developer workspace.
+  GOWORK: "off"
+
 jobs:
   docker:
     runs-on: ubuntu-latest

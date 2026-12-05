@@ -11,6 +11,9 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      # Resolve the SDK version declared in go.mod instead of a local workspace.
+      GOWORK: "off"
     steps:
       - uses: actions/checkout@v7
         with:

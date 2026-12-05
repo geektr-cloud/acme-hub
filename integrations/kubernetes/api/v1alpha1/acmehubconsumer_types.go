@@ -6,8 +6,8 @@ import (
 
 // SecretReference identifies a consumer credential Secret in the same namespace.
 type SecretReference struct {
-	// Name of the Secret containing the acme-hub endpoint and token
-	// (keys: "endpoint", "token").
+	// Name of the Secret containing either the acme-hub DSN (key: "dsn")
+	// or the endpoint and token (keys: "endpoint", "token").
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:MinLength=1
 	Name string `json:"name"`
@@ -15,8 +15,8 @@ type SecretReference struct {
 
 // ACMEHubConsumerSpec defines the desired state of ACMEHubConsumer.
 type ACMEHubConsumerSpec struct {
-	// SecretRef references a Secret in the same namespace containing the acme-hub
-	// endpoint and token.
+	// SecretRef references a Secret in the same namespace containing either the
+	// acme-hub DSN or the legacy endpoint and token.
 	// +kubebuilder:validation:Required
 	SecretRef SecretReference `json:"secretRef"`
 }

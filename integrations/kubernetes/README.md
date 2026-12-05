@@ -8,12 +8,14 @@ acmehub-syncer is a Kubernetes operator (built with kubebuilder + controller-run
 
 This is conceptually identical to the [Caddy plugin](../caddy/) — both consume acme-hub's certificate issuance API, but acmehub-syncer targets Kubernetes.
 
+The acme-hub protocol (endpoint policy, proxy, redirect refusal, response validation and cache metadata) lives in the shared [`acmehub-sdk`](../acmehub-sdk/) Go module. The operator only owns Kubernetes reconciliation and the consumer-side `ACME_HUB_ALLOWED_ENDPOINTS` allowlist.
+
 ## CRDs
 
 | CRD | Scope | Description |
 |-----|-------|-------------|
-| `ACMEHubConsumer` | Namespaced | References a consumer credential Secret (`endpoint` + `token`) in the same namespace |
-| `ClusterACMEHubConsumer` | Cluster | References a consumer credential Secret (`endpoint` + `token`) in `--cluster-resource-namespace` |
+| `ACMEHubConsumer` | Namespaced | References a consumer credential Secret (`dsn`, or `endpoint` + `token`) in the same namespace |
+| `ClusterACMEHubConsumer` | Cluster | References a consumer credential Secret (`dsn`, or `endpoint` + `token`) in `--cluster-resource-namespace` |
 | `ACMEHubCertificate` | Namespaced | Declares desired certificate (domains, Secret name, consumer ref) |
 
 ## Installation
@@ -78,7 +80,7 @@ metadata:
 spec:
   chart: acmehub-syncer
   repo: https://geektr-cloud.github.io/acme-hub
-  version: "0.1.7"
+  version: "0.2.0"
   targetNamespace: acmehub-system
   createNamespace: true
 ```
@@ -100,22 +102,40 @@ When the value is empty the client keeps its default transport behavior,
 including any process-wide `HTTPS_PROXY` / `NO_PROXY`. When set, the dedicated
 client always uses this proxy and ignores `NO_PROXY`.
 
+The proxy cannot be combined with `acmeHubAllowInsecureLoopbackHTTP`; the
+operator rejects that combination at startup.
+
 Avoid putting long-lived proxy credentials in this value: it is stored in the
 Helm release secret and visible via `helm get values`.
+
+## Endpoint policy
+
+Endpoints must use `https://` by default. The client never follows redirects:
+any redirect response is an error, including same-origin redirects. The
+request always goes to the configured endpoint origin; there is no fallback and
+no TLS verification bypass.
+
+For local development and tests only, `ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP=true`
+also accepts `http://` for the exact host `localhost` or a loopback IP literal
+(`127.0.0.0/8` and `::1`). It never permits plain HTTP to another host and
+never disables certificate verification. The value is parsed once at startup:
+empty means false and an invalid boolean fails startup.
 
 ## Endpoint allowlist
 
 `ACME_HUB_ALLOWED_ENDPOINTS` optionally restricts which acme-hub origins the
 operator will call. It is a comma-separated list of exact `scheme://host[:port]`
-origins; paths and wildcards are not supported. Empty allows any HTTPS endpoint.
+origins; paths and wildcards are not supported. Empty allows any valid endpoint
+under the policy above.
 
 ```yaml
 acmeHubAllowedEndpoints: "https://acme.geektr.cloud,https://staging-acme.geektr.cloud"
 ```
 
-Both the consumer status check and certificate issue path validate the endpoint.
-An endpoint outside the allowlist makes the consumer NotReady and the certificate
-issue fail without sending the token anywhere.
+Both the consumer status check and certificate issue path validate the endpoint
+with the same policy, including the loopback exception. An endpoint outside the
+allowlist makes the consumer NotReady and the certificate issue fail without
+sending the token anywhere.
 
 ## Quick Start
 
@@ -123,13 +143,27 @@ issue fail without sending the token anywhere.
 
 ```bash
 kubectl create secret generic my-acme-hub-credentials \
+  --from-literal=dsn='acmehub://0198f0e5-7c6d-7f2a-8b3c-4d5e6f708192:YOUR_ACME_HUB_TOKEN@acme.geektr.cloud'
+```
+
+Replace the example UUID with the consumer ID and use the consumer's token. The
+consumer ID is informational; authentication still uses the Bearer token. DSN
+grammar and token percent-encoding are defined by
+[`acmehub-sdk`](../acmehub-sdk/README.md#grammar正式语法).
+
+The existing two-key format remains supported:
+
+```bash
+kubectl create secret generic my-acme-hub-credentials \
   --from-literal=endpoint=https://acme.geektr.cloud \
   --from-literal=token=YOUR_ACME_HUB_TOKEN
 ```
 
-The Secret must contain both `endpoint` and `token`. The endpoint must use
-HTTPS. Set `ACME_HUB_ALLOWED_ENDPOINTS` on the operator to restrict which
-origins are accepted.
+The Secret must contain either `dsn`, or both `endpoint` and `token`. Do not
+combine `dsn` with either legacy key. Endpoints must use HTTPS unless the
+loopback exception is explicitly enabled. Set `ACME_HUB_ALLOWED_ENDPOINTS` on
+the operator to restrict which origins are accepted; for DSN credentials this
+check applies to the expanded `https://host[:port]` origin.
 
 ### 2. Create an ACMEHubConsumer
 
@@ -181,7 +215,7 @@ metadata:
   name: shared-consumer
 spec:
   secretRef:
-    # The Secret must contain endpoint + token and must exist in
+    # The Secret must contain dsn, or endpoint + token, and must exist in
     # --cluster-resource-namespace (chart default: release namespace).
     name: shared-credentials
 ```
@@ -228,8 +262,9 @@ request; cached certificates and renewals return immediately.
 | `image.pullPolicy` | `IfNotPresent` | Image pull policy. |
 | `maxConcurrentReconciles` | `4` | Maximum concurrent `ACMEHubCertificate` reconciles. |
 | `issueTimeout` | `180s` | Timeout for one acme-hub issue request. |
-| `acmeHubProxy` | `""` | Proxy for acme-hub API requests only (`http`, `https`, `socks5`). Empty uses the default transport. |
-| `acmeHubAllowedEndpoints` | `""` | Comma-separated HTTPS origins allowed as acme-hub endpoints. Empty allows any HTTPS endpoint. |
+| `acmeHubProxy` | `""` | Proxy for acme-hub API requests only (`http`, `https`, `socks5`). Empty uses the default transport. Cannot be combined with the loopback HTTP exception. |
+| `acmeHubAllowedEndpoints` | `""` | Comma-separated HTTPS origins allowed as acme-hub endpoints. Empty allows any valid endpoint. |
+| `acmeHubAllowInsecureLoopbackHTTP` | `false` | Development/test only: accept `http://` for exactly `localhost` or a loopback IP literal. Never disables TLS verification; incompatible with `acmeHubProxy`. |
 
 ## RBAC
 
@@ -243,8 +278,8 @@ This is cluster-wide Secret access — standard for certificate management opera
 ## Security Notes
 
 - **Private keys in etcd**: The issued certificate private keys are stored in TLS Secrets (etcd). Enable [EncryptionConfiguration](https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/) to encrypt etcd at rest.
-- **HTTPS only**: The operator to acme-hub communication must use HTTPS; non-HTTPS endpoints are rejected. Private keys are transmitted in the response body.
-- **Credentials in Secrets**: The endpoint and token live together in a consumer credential Secret. A principal that can patch that Secret can still change the endpoint, so configure `ACME_HUB_ALLOWED_ENDPOINTS` when multiple users manage consumers.
+- **HTTPS by default, no redirects**: The operator to acme-hub communication must use HTTPS and the client refuses every redirect, including same-origin redirects; requests always go to the final configured origin. The only plain-HTTP exception is the exact `localhost` / loopback-IP escape hatch described above, and TLS verification is never skipped. Private keys are transmitted in the response body.
+- **Credentials in Secrets**: A DSN, or the legacy endpoint and token, lives in a consumer credential Secret. A principal that can patch that Secret can still change the endpoint, so configure `ACME_HUB_ALLOWED_ENDPOINTS` when multiple users manage consumers. The allowlist is checked after DSN expansion, before any request is sent.
 - **RBAC**: Consumer credential Secrets and TLS Secrets are both sensitive. Scope RBAC permissions carefully. Permission to create `ACMEHubConsumer` or `ACMEHubCertificate` is effectively permission to use Secrets in that namespace; restrict those CRD create permissions accordingly.
 - **Managed Secrets**: Only Secrets annotated `acme.geektr.cloud/managed: "true"` or already controlled by the `ACMEHubCertificate` are overwritten or deleted.
 

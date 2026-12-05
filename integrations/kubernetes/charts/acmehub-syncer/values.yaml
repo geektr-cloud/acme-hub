@@ -24,6 +24,13 @@ acmeHubProxy: ""
 # Empty allows any HTTPS endpoint.
 acmeHubAllowedEndpoints: ""
 
+# Development and test only. When true, the client accepts http:// endpoints
+# but only for the exact host "localhost" or a loopback IP literal (127.0.0.0/8
+# or ::1). It never permits plain HTTP to any other host and never disables TLS
+# verification. Cannot be combined with acmeHubProxy: the operator fails
+# startup if both are set. Leave false in production.
+acmeHubAllowInsecureLoopbackHTTP: false
+
 # Maximum number of ACMEHubCertificate reconciles to run concurrently.
 maxConcurrentReconciles: 4
 

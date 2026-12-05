@@ -21,6 +21,9 @@ import (
 type ACMEHubConsumerReconciler struct {
 	client.Client
 	AllowedEndpoints []string
+	// AllowInsecureLoopbackHTTP permits http:// for localhost and loopback IP
+	// literals in endpoint status checks.
+	AllowInsecureLoopbackHTTP bool
 }
 
 // +kubebuilder:rbac:groups=acme.geektr.cloud,resources=acmehubconsumers,verbs=get;list;watch;create;update;patch;delete
@@ -54,7 +57,7 @@ func (r *ACMEHubConsumerReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 			reason = "SecretError"
 		}
 		message = err.Error()
-	} else if err := acmehub.IsEndpointAllowed(endpoint, r.AllowedEndpoints); err != nil {
+	} else if err := acmehub.IsEndpointAllowed(endpoint, r.AllowedEndpoints, r.AllowInsecureLoopbackHTTP); err != nil {
 		ready = false
 		reason = "InvalidEndpoint"
 		message = err.Error()

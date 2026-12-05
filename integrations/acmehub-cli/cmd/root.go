@@ -4,12 +4,13 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	"github.com/geektr-cloud/acme-hub/integrations/acmehub-cli/internal/client"
+	acmehub "github.com/geektr-cloud/acme-hub/integrations/acmehub-sdk"
 )
 
 var version = "dev"
@@ -51,24 +52,57 @@ type Config struct {
 	Domains  []string
 	PostExec string
 	PostRun  string
+	// Client is the reusable SDK client shared by every fetch in this process.
+	// Endpoint and token are still passed per Issue call.
+	Client *acmehub.Client
 }
 
-// loadConfig reads endpoint/token/domains/post_exec/post_run from viper,
-// normalizes them and validates the post_exec/post_run mutual exclusion.
+// loadConfig reads dsn or endpoint/token plus domains/post_exec/post_run from
+// viper, normalizes them, validates the post_exec/post_run mutual exclusion and
+// builds the reusable acme-hub SDK client. ACME_HUB_PROXY and
+// ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP are consumer-side configuration; the
+// SDK validates their values and their mutual exclusion.
 func loadConfig() (*Config, error) {
 	endpoint := strings.TrimRight(viper.GetString("endpoint"), "/")
 	token := viper.GetString("token")
+	dsn := viper.GetString("dsn")
 	domains := splitDomains(viper.GetString("domains"))
 	postExec := viper.GetString("post_exec")
 	postRun := viper.GetString("post_run")
+
+	if dsn != "" {
+		if endpoint != "" || token != "" {
+			return nil, fmt.Errorf("dsn cannot be combined with endpoint or token; set dsn alone or use endpoint and token")
+		}
+		credentials, err := acmehub.ParseDSN(dsn)
+		if err != nil {
+			return nil, fmt.Errorf("parse dsn: %w", err)
+		}
+		endpoint = credentials.Endpoint
+		token = credentials.Token
+	}
 
 	if postExec != "" && postRun != "" {
 		return nil, fmt.Errorf("post_exec and post_run are mutually exclusive; set only one")
 	}
 
-	proxy, err := client.ParseProxy(os.Getenv("ACME_HUB_PROXY"))
+	proxy, err := parseProxy(os.Getenv("ACME_HUB_PROXY"))
 	if err != nil {
 		return nil, err
+	}
+
+	allowInsecure, err := parseEnvBool("ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP", os.Getenv("ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP"))
+	if err != nil {
+		return nil, err
+	}
+
+	client, err := acmehub.New(acmehub.Config{
+		Timeout:                   acmehub.DefaultTimeout,
+		Proxy:                     proxy,
+		AllowInsecureLoopbackHTTP: allowInsecure,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("initialize acme-hub client: %w", err)
 	}
 
 	return &Config{
@@ -78,7 +112,37 @@ func loadConfig() (*Config, error) {
 		Domains:  domains,
 		PostExec: postExec,
 		PostRun:  postRun,
+		Client:   client,
 	}, nil
+}
+
+// parseProxy parses ACME_HUB_PROXY into a dedicated proxy URL. An empty value
+// disables the proxy. Scheme and host support are validated by the SDK.
+func parseProxy(raw string) (*url.URL, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("parse ACME_HUB_PROXY: %w", err)
+	}
+	return u, nil
+}
+
+// parseEnvBool parses a boolean environment variable. An empty value is false;
+// any value that is not a valid boolean is an error so a typo can never
+// silently disable a security-relevant exception.
+func parseEnvBool(name, raw string) (bool, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return false, nil
+	}
+	v, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, fmt.Errorf("%s: parse %q as boolean: %w", name, raw, err)
+	}
+	return v, nil
 }
 
 // splitDomains splits a comma-separated domain list, trimming whitespace and

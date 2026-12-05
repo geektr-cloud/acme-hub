@@ -37,8 +37,11 @@ type ACMEHubCertificateReconciler struct {
 	ClusterResourceNamespace string
 	AcmeHubProxy             *url.URL
 	AllowedEndpoints         []string
-	IssueTimeout             time.Duration
-	MaxConcurrentReconciles  int
+	// AllowInsecureLoopbackHTTP permits http:// for localhost and loopback IP
+	// literals. It applies to allowlist checks and issuance.
+	AllowInsecureLoopbackHTTP bool
+	IssueTimeout              time.Duration
+	MaxConcurrentReconciles   int
 
 	acmeClient *acmehub.Client
 }
@@ -108,7 +111,17 @@ func (r *ACMEHubCertificateReconciler) Reconcile(ctx context.Context, req ctrl.R
 	// Issue certificate
 	acmeClient := r.acmeClient
 	if acmeClient == nil {
-		acmeClient = r.newACMEClient()
+		acmeClient, err = r.newACMEClient()
+		if err != nil {
+			changed, statusErr := r.updateFailureStatus(ctx, cert, "IssueFailed", err.Error())
+			if changed {
+				r.Recorder.Event(cert, corev1.EventTypeWarning, "IssueFailed", err.Error())
+			}
+			if statusErr != nil {
+				return ctrl.Result{}, errors.Join(err, statusErr)
+			}
+			return ctrl.Result{}, err
+		}
 	}
 	issueResp, err := acmeClient.Issue(ctx, endpoint, token, cert.Spec.Domains)
 	if err != nil {
@@ -254,7 +267,7 @@ func (r *ACMEHubCertificateReconciler) resolveConsumer(ctx context.Context, cert
 	if err != nil {
 		return "", "", err
 	}
-	if err := acmehub.IsEndpointAllowed(endpoint, r.AllowedEndpoints); err != nil {
+	if err := acmehub.IsEndpointAllowed(endpoint, r.AllowedEndpoints, r.AllowInsecureLoopbackHTTP); err != nil {
 		return "", "", err
 	}
 
@@ -280,17 +293,22 @@ func (r *ACMEHubCertificateReconciler) updateFailureStatus(
 	return true, nil
 }
 
-func (r *ACMEHubCertificateReconciler) newACMEClient() *acmehub.Client {
-	c := acmehub.NewClientWithProxy(r.AcmeHubProxy)
-	if r.IssueTimeout > 0 {
-		c.HTTPClient.Timeout = r.IssueTimeout
-	}
-	return c
+func (r *ACMEHubCertificateReconciler) newACMEClient() (*acmehub.Client, error) {
+	return acmehub.New(acmehub.Config{
+		AllowedEndpoints:          r.AllowedEndpoints,
+		AllowInsecureLoopbackHTTP: r.AllowInsecureLoopbackHTTP,
+		Proxy:                     r.AcmeHubProxy,
+		IssueTimeout:              r.IssueTimeout,
+	})
 }
 
 func (r *ACMEHubCertificateReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.acmeClient == nil {
-		r.acmeClient = r.newACMEClient()
+		acmeClient, err := r.newACMEClient()
+		if err != nil {
+			return fmt.Errorf("create acme-hub client: %w", err)
+		}
+		r.acmeClient = acmeClient
 	}
 	maxConcurrent := r.MaxConcurrentReconciles
 	if maxConcurrent < 1 {

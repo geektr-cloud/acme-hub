@@ -3,6 +3,7 @@ module github.com/geektr-cloud/acme-hub/integrations/acmehub-cli
 go 1.25.7
 
 require (
+	github.com/geektr-cloud/acme-hub/integrations/acmehub-sdk v0.1.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.10
 	github.com/spf13/viper v1.21.0

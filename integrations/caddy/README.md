@@ -16,16 +16,20 @@ docker pull ghcr.io/geektr-cloud/acme-hub/caddy:v0.1.0
 
 ### xcaddy 构建
 
-从 GitHub 安装：
+从 GitHub 安装（使用已发布的 SDK）：
 
 ```bash
 xcaddy build --with github.com/geektr-cloud/acme-hub/integrations/caddy
 ```
 
-本地开发（在 acme-hub 仓库根目录执行）：
+发布版按 `go.mod` 拉取已发布的 `acmehub-sdk`，不需要额外的本地 SDK 替换。
+
+本地开发（在 acme-hub 仓库根目录执行，必须同时替换两个 module，xcaddy 不会读取 `integrations/go.work`）：
 
 ```bash
-xcaddy build --with github.com/geektr-cloud/acme-hub/integrations/caddy=./integrations/caddy
+xcaddy build \
+  --with github.com/geektr-cloud/acme-hub/integrations/caddy=./integrations/caddy \
+  --with github.com/geektr-cloud/acme-hub/integrations/acmehub-sdk=./integrations/acmehub-sdk
 ```
 
 ## Caddyfile 配置
@@ -66,14 +70,26 @@ xcaddy build --with github.com/geektr-cloud/acme-hub/integrations/caddy=./integr
 }
 ```
 
-可与 profile 并用（内联值优先于 env/yaml）：
+内联 DSN（完整凭据来源）：
+
+```caddyfile
+{
+	tls {
+		get_certificate acmehub {
+			dsn acmehub://0198f0e5-7c6d-7f2a-8b3c-4d5e6f708192:<bearer-token>@acme.geektr.cloud
+		}
+		renewal_window_ratio 0.01
+	}
+}
+```
+
+内联值可与 profile 参数同时出现，但始终优先于该 profile 的 env/YAML；DSN 不会与 profile 的 endpoint/token 合并：
 
 ```caddyfile
 {
 	tls {
 		get_certificate acmehub @prod {
-			endpoint https://acme.geektr.cloud
-			token <bearer-token>
+			dsn acmehub://0198f0e5-7c6d-7f2a-8b3c-4d5e6f708192:<bearer-token>@acme.geektr.cloud
 		}
 		renewal_window_ratio 0.01
 	}
@@ -121,46 +137,93 @@ xcaddy build --with github.com/geektr-cloud/acme-hub/integrations/caddy=./integr
 }
 ```
 
+内联 DSN：
+
+```json
+{
+  "apps": {
+    "tls": {
+      "automation": {
+        "policies": [{
+          "renewal_window_ratio": 0.01,
+          "get_certificate": [{
+            "via": "acmehub",
+            "dsn": "acmehub://0198f0e5-7c6d-7f2a-8b3c-4d5e6f708192:your-api-token@acme.geektr.cloud"
+          }]
+        }]
+      }
+    }
+  }
+}
+```
+
 ## 配置来源（优先级从高到低）
 
-| 优先级 | 来源 | 说明 |
-|--------|------|------|
-| 1 | Caddyfile 内联块 | `get_certificate acmehub { endpoint ...; token ... }` |
-| 2 | env（无标识） | `CADDY_ACMEHUB_ENDPOINT` / `CADDY_ACMEHUB_TOKEN`（仅 default） |
-| 3 | env（有标识） | `CADDY_ACMEHUB_DEFAULT_ENDPOINT` / `CADDY_ACMEHUB_DEFAULT_TOKEN`（仅 default） |
-| 4 | yaml 顶层裸字段 | `endpoint` / `token`（仅 default） |
-| 5 | yaml profile 段 | `default.endpoint` / `default.token` 或 `<profile>.endpoint` / `<profile>.token` |
+| 优先级 | 来源 | DSN 形式 | 旧 endpoint/token 形式 |
+|--------|------|----------|------------------------|
+| 1 | Caddyfile / JSON 内联配置 | `dsn` | `endpoint` + `token` |
+| 2 | env（无标识，仅 default） | `CADDY_ACMEHUB_DSN` | `CADDY_ACMEHUB_ENDPOINT` / `CADDY_ACMEHUB_TOKEN` |
+| 3 | env（DEFAULT 标识，仅 default） | `CADDY_ACMEHUB_DEFAULT_DSN` | `CADDY_ACMEHUB_DEFAULT_ENDPOINT` / `CADDY_ACMEHUB_DEFAULT_TOKEN` |
+| 4 | env（named profile） | `CADDY_ACMEHUB_<UPPER>_DSN` | `CADDY_ACMEHUB_<UPPER>_ENDPOINT` / `CADDY_ACMEHUB_<UPPER>_TOKEN` |
+| 5 | YAML 顶层裸字段（仅 default） | `dsn` | `endpoint` + `token` |
+| 6 | YAML profile 段 | `default.dsn` 或 `<profile>.dsn` | `default.endpoint` / `default.token` 或 `<profile>.endpoint` / `<profile>.token` |
 
-内联块要求 `endpoint` 和 `token` 同时提供，否则 `Provision` 报错。
+default 的实际回退顺序为：无标识 env → DEFAULT env → YAML 顶层 → YAML `default` 段；named profile 为对应 env → 同名 YAML 段。内联配置始终先于 profile 来源。
+
+每个来源只能选择 `dsn` 或 `endpoint` + `token`。同一来源同时提供 DSN 与任一 endpoint/token 会报冲突；旧内联配置仍要求 `endpoint` 和 `token` 同时提供。显式空 DSN、非法 DSN 或冲突都会让配置加载失败，不会继续使用低优先级来源。错误不会回显原始 DSN 或 token。
+
+### DSN 格式
+
+```text
+acmehub://<consumer-id>:<token>@<host>
+```
+
+`consumer-id` 是 UUID，仅作配置元数据；PKI 请求仍只使用 Bearer token。`host` 是 acme-hub 服务地址，可带 port，生产环境始终映射为 HTTPS origin。token 中的 `:`, `@`, `/`, `?`, `#`, `%`, 空白或其他特殊字符必须使用 URL userinfo percent-encoding。完整 grammar 与解析规则见 [`acmehub-sdk`](../acmehub-sdk#grammar正式语法)。
+
+插件在调用 `Client.Issue` 前把 DSN 展开为现有 `Endpoint` / `Token`，不改变 endpoint、代理、redirect 或 loopback 安全策略。
 
 ## acmehub.yaml
 
 路径：`<Caddy AppDataDir>/acmehub.yaml`
 
-单 profile：
+顶层 default DSN：
 
 ```yaml
-endpoint: https://acme.geektr.cloud
-token: your-api-token
+dsn: acmehub://0198f0e5-7c6d-7f2a-8b3c-4d5e6f708192:your-api-token@acme.geektr.cloud
 ```
 
 多 profile：
 
 ```yaml
 default:
-  endpoint: https://acme.geektr.cloud
-  token: token-default
+  dsn: acmehub://0198f0e5-7c6d-7f2a-8b3c-4d5e6f708192:token-default@acme.geektr.cloud
+prod:
+  dsn: acmehub://0198f0e5-7c6d-7f2a-8b3c-4d5e6f708192:token-prod@acme.geektr.cloud
+staging:
+  dsn: acmehub://0198f0e5-7c6d-7f2a-8b3c-4d5e6f708192:token-staging@acme-staging.geektr.cloud
+```
+
+旧格式继续有效，例如 named profile：
+
+```yaml
 prod:
   endpoint: https://acme.geektr.cloud
   token: token-prod
-staging:
-  endpoint: https://acme-staging.geektr.cloud
-  token: token-staging
 ```
 
-## 代理
+## 端点与传输策略
 
-插件读取 `ACME_HUB_PROXY`，只用于调用 acme-hub 的请求，不影响其他 HTTP 流量。支持 `http://`、`https://`、`socks5://`；非法值会让 `Provision` 直接失败。未设置时沿用 Go 默认 transport 行为（包括进程级 `HTTPS_PROXY` / `NO_PROXY`）；设置后专用 client 只走该代理。
+插件通过 [`acmehub-sdk`](../acmehub-sdk) 调用 acme-hub。endpoint 必须是最终的 acme-hub origin（例如 `https://acme.geektr.cloud`），默认只接受 HTTPS；不依赖 HTTP→HTTPS、尾斜杠或主机规范化跳转。SDK 拒绝所有 redirect（3xx 直接报错，不跟随到同源或跨源地址），因此必须配置最终 endpoint。
+
+本地开发可显式设置：
+
+```sh
+ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP=true
+```
+
+该例外只允许 `http://localhost`、`http://127.0.0.0/8` 和 `http://[::1]`，不能用于其他主机，也不允许跳过 TLS 验证。env 为空视为 `false`，非法布尔值会让 `Provision` 失败（fail closed），不会静默关闭限制。
+
+`ACME_HUB_PROXY` 为调用 acme-hub 的请求指定专用代理，支持 `http://`、`https://`、`socks5://`；非法值会让 `Provision` 直接失败。它与 `ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP=true` 互斥（防止本地 HTTP 经代理离开本机），同时设置会让 `Provision` 报错。未设置时沿用 Go 默认 transport 行为（包括进程级 `HTTPS_PROXY` / `NO_PROXY`）；设置后 SDK 使用独立的 client/transport，只影响 acme-hub 请求，不改动全局 transport。
 
 单次签发请求超时为 120 秒（冷签发包含 DNS-01 传播和 CA 验证）。
 
@@ -170,7 +233,7 @@ staging:
 
 ## 缓存与续签
 
-**设计原则**：插件只听 acme-hub 的 `Cache-Control` 响应头，不做自适应缓存。续签完全由 acme-hub 管理。
+**设计原则**：SDK 负责解析 acme-hub 的 `Cache-Control` 并暴露 `MaxAge`，插件只按该值做 TTL 缓存，不做自适应决策。续签完全由 acme-hub 管理。
 
 ### 为什么推荐 `renewal_window_ratio 0.01`
 

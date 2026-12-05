@@ -8,8 +8,6 @@ import (
 	"net/http"
 
 	"github.com/spf13/cobra"
-
-	"github.com/geektr-cloud/acme-hub/integrations/acmehub-cli/internal/client"
 )
 
 var (
@@ -33,11 +31,7 @@ var debugCmd = &cobra.Command{
 			return fmt.Errorf("no domains configured (set ACMEHUB_DOMAINS)")
 		}
 
-		cert, err := client.Fetch(context.Background(), client.Config{
-			Endpoint: cfg.Endpoint,
-			Token:    cfg.Token,
-			Proxy:    cfg.Proxy,
-		}, cfg.Domains)
+		cert, err := cfg.Client.Issue(context.Background(), cfg.Endpoint, cfg.Token, cfg.Domains)
 		if err != nil {
 			return err
 		}

@@ -53,13 +53,13 @@ spec:
             properties:
               secretRef:
                 description: |-
-                  SecretRef references a Secret in the same namespace containing the acme-hub
-                  endpoint and token.
+                  SecretRef references a Secret in the same namespace containing either the
+                  acme-hub DSN or the legacy endpoint and token.
                 properties:
                   name:
                     description: |-
-                      Name of the Secret containing the acme-hub endpoint and token
-                      (keys: "endpoint", "token").
+                      Name of the Secret containing either the acme-hub DSN (key: "dsn")
+                      or the endpoint and token (keys: "endpoint", "token").
                     minLength: 1
                     type: string
                 required:

@@ -1,13 +1,10 @@
 package acmehub
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"net/url"
 	"os"
 	"strconv"
@@ -18,25 +15,48 @@ import (
 	"github.com/caddyserver/caddy/v2/caddyconfig/caddyfile"
 	"github.com/caddyserver/caddy/v2/modules/caddytls"
 	"github.com/caddyserver/certmagic"
+
+	sdk "github.com/geektr-cloud/acme-hub/integrations/acmehub-sdk"
 )
 
 func init() {
 	caddy.RegisterModule(AcmeHubProvider{})
 }
 
-// defaultTimeout bounds a single issue request. Cold issuance includes DNS-01
-// TXT propagation and CA validation and can exceed 60s.
-const defaultTimeout = 120 * time.Second
-
 type AcmeHubProvider struct {
 	Profile  string `json:"profile,omitempty"`
+	DSN      string `json:"dsn,omitempty"`
 	Endpoint string `json:"endpoint,omitempty"`
 	Token    string `json:"token,omitempty"`
 
-	cfg        ProfileConfig     `json:"-"`
-	cache      *certCache        `json:"-"`
-	wildcards  map[string]string `json:"-"` // suffix → wildcard domain, e.g. ".acmehub.anitya.cn" → "*.acmehub.anitya.cn"
-	httpClient *http.Client      `json:"-"`
+	dsnSet    bool              `json:"-"`
+	cfg       ProfileConfig     `json:"-"`
+	cache     *certCache        `json:"-"`
+	wildcards map[string]string `json:"-"` // suffix → wildcard domain, e.g. ".acmehub.anitya.cn" → "*.acmehub.anitya.cn"
+	client    *sdk.Client       `json:"-"`
+}
+
+func (p *AcmeHubProvider) UnmarshalJSON(data []byte) error {
+	// The alias keeps the normal field decoding without recursing into this
+	// method. A raw key map additionally distinguishes an absent DSN from an
+	// explicitly empty one, which must not fall through to profile config.
+	type providerAlias AcmeHubProvider
+	if err := json.Unmarshal(data, (*providerAlias)(p)); err != nil {
+		return err
+	}
+
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	p.dsnSet = false
+	for key := range fields {
+		if strings.EqualFold(key, "dsn") {
+			p.dsnSet = true
+			break
+		}
+	}
+	return nil
 }
 
 func (AcmeHubProvider) CaddyModule() caddy.ModuleInfo {
@@ -47,7 +67,34 @@ func (AcmeHubProvider) CaddyModule() caddy.ModuleInfo {
 }
 
 func (p *AcmeHubProvider) Provision(ctx caddy.Context) error {
-	if p.Endpoint != "" && p.Token != "" {
+	if err := p.resolveCredentials(); err != nil {
+		return err
+	}
+
+	client, err := newSDKClient()
+	if err != nil {
+		return err
+	}
+	p.client = client
+	p.cache = newCertCache()
+	p.wildcards = make(map[string]string)
+	p.detectWildcards(ctx)
+	return nil
+}
+
+func (p *AcmeHubProvider) resolveCredentials() error {
+	if p.DSN != "" || p.dsnSet {
+		cfg, err := expandProfileConfig(ProfileConfig{
+			DSN:      p.DSN,
+			Endpoint: p.Endpoint,
+			Token:    p.Token,
+			dsnSet:   true,
+		})
+		if err != nil {
+			return err
+		}
+		p.cfg = cfg
+	} else if p.Endpoint != "" && p.Token != "" {
 		p.cfg = ProfileConfig{Endpoint: p.Endpoint, Token: p.Token}
 	} else if p.Endpoint != "" || p.Token != "" {
 		return fmt.Errorf("acmehub: endpoint and token must both be set or both be empty")
@@ -62,15 +109,31 @@ func (p *AcmeHubProvider) Provision(ctx caddy.Context) error {
 		}
 		p.cfg = cfg
 	}
+	return nil
+}
+
+// newSDKClient builds the single reusable SDK client for this provider. It
+// reads the consumer-side transport policy from the environment; the SDK
+// validates proxy schemes/host and their mutual exclusion with the insecure
+// loopback exception.
+func newSDKClient() (*sdk.Client, error) {
 	proxy, err := parseProxy(os.Getenv("ACME_HUB_PROXY"))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	p.httpClient = newHTTPClient(proxy)
-	p.cache = newCertCache()
-	p.wildcards = make(map[string]string)
-	p.detectWildcards(ctx)
-	return nil
+	allowInsecure, err := parseEnvBool("ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP", os.Getenv("ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP"))
+	if err != nil {
+		return nil, err
+	}
+	client, err := sdk.New(sdk.Config{
+		Timeout:                   sdk.DefaultTimeout,
+		Proxy:                     proxy,
+		AllowInsecureLoopbackHTTP: allowInsecure,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("acmehub: %w", err)
+	}
+	return client, nil
 }
 
 func (p *AcmeHubProvider) detectWildcards(ctx caddy.Context) {
@@ -105,7 +168,7 @@ func (p *AcmeHubProvider) resolveDomain(sni string) string {
 	return sni
 }
 
-func (p *AcmeHubProvider) GetCertificate(_ context.Context, hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+func (p *AcmeHubProvider) GetCertificate(ctx context.Context, hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	name := hello.ServerName
 	if name == "" {
 		return nil, fmt.Errorf("acmehub: empty SNI")
@@ -115,7 +178,7 @@ func (p *AcmeHubProvider) GetCertificate(_ context.Context, hello *tls.ClientHel
 		return cert, nil
 	}
 
-	cert, maxAge, err := p.fetchCert(p.resolveDomain(name))
+	cert, maxAge, err := p.fetchCert(ctx, p.resolveDomain(name))
 	if err != nil {
 		return nil, err
 	}
@@ -124,78 +187,40 @@ func (p *AcmeHubProvider) GetCertificate(_ context.Context, hello *tls.ClientHel
 	return cert, nil
 }
 
-type certResponse struct {
-	CommonName  string   `json:"commonName"`
-	Sans        []string `json:"sans"`
-	PrivateKey  string   `json:"privateKey"`
-	Certificate string   `json:"certificate"`
-	Chain       string   `json:"chain"`
-	Fullchain   string   `json:"fullchain"`
-	NotBefore   string   `json:"notBefore"`
-	NotAfter    string   `json:"notAfter"`
-}
+// fetchCert adapts one TLS handshake to an SDK issue call. All endpoint,
+// transport, response validation and cache metadata parsing live in the SDK;
+// this method only supplies the context and domain, converts the returned
+// material into a tls.Certificate and reports it.
+func (p *AcmeHubProvider) fetchCert(ctx context.Context, domain string) (*tls.Certificate, time.Duration, error) {
+	client := p.client
+	if client == nil {
+		var err error
+		client, err = sdk.New(sdk.Config{Timeout: sdk.DefaultTimeout})
+		if err != nil {
+			return nil, 0, fmt.Errorf("acmehub: %w", err)
+		}
+	}
 
-func (p *AcmeHubProvider) fetchCert(domain string) (*tls.Certificate, time.Duration, error) {
-	body, _ := json.Marshal(map[string]any{
-		"domains": []string{domain},
-	})
-	endpoint := strings.TrimRight(p.cfg.Endpoint, "/") + "/pki/v1/certificates/issue"
-
-	req, err := http.NewRequest("POST", endpoint, bytes.NewReader(body))
+	material, err := client.Issue(ctx, p.cfg.Endpoint, p.cfg.Token, []string{domain})
 	if err != nil {
-		return nil, 0, fmt.Errorf("acmehub: build request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+p.cfg.Token)
-
-	httpClient := p.httpClient
-	if httpClient == nil {
-		httpClient = newHTTPClient(nil)
-	}
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return nil, 0, fmt.Errorf("acmehub: http request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(resp.Body)
-		return nil, 0, fmt.Errorf("acmehub: api returned %d: %s", resp.StatusCode, b)
+		return nil, 0, err
 	}
 
-	var cr certResponse
-	if err := json.NewDecoder(resp.Body).Decode(&cr); err != nil {
-		return nil, 0, fmt.Errorf("acmehub: decode response: %w", err)
-	}
-
-	tlsCert, err := tls.X509KeyPair([]byte(cr.Fullchain), []byte(cr.PrivateKey))
+	tlsCert, err := tls.X509KeyPair([]byte(material.Fullchain), []byte(material.PrivateKey))
 	if err != nil {
 		return nil, 0, fmt.Errorf("acmehub: x509 key pair: %w", err)
 	}
 
-	// Log certificate details
 	fmt.Printf("acmehub: fetched certificate for %s | SANs: %v | notAfter: %s\n",
-		cr.CommonName, cr.Sans, cr.NotAfter)
+		material.CommonName, material.SANs, material.NotAfter.UTC().Format(time.RFC3339))
 
-	maxAge := parseMaxAge(resp.Header.Get("Cache-Control"))
-	return &tlsCert, maxAge, nil
+	return &tlsCert, material.MaxAge, nil
 }
 
-func parseMaxAge(cc string) time.Duration {
-	for _, part := range strings.Split(cc, ",") {
-		part = strings.TrimSpace(part)
-		if strings.HasPrefix(part, "max-age=") {
-			v := strings.TrimPrefix(part, "max-age=")
-			sec, err := strconv.Atoi(v)
-			if err == nil && sec > 0 {
-				return time.Duration(sec) * time.Second
-			}
-		}
-	}
-	return 0
-}
-
+// parseProxy parses ACME_HUB_PROXY into a dedicated proxy URL. An empty value
+// disables the proxy. Scheme and host support are validated by the SDK.
 func parseProxy(raw string) (*url.URL, error) {
+	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil, nil
 	}
@@ -203,26 +228,22 @@ func parseProxy(raw string) (*url.URL, error) {
 	if err != nil {
 		return nil, fmt.Errorf("acmehub: parse ACME_HUB_PROXY: %w", err)
 	}
-	switch u.Scheme {
-	case "http", "https", "socks5":
-	default:
-		return nil, fmt.Errorf("acmehub: ACME_HUB_PROXY: unsupported scheme %q (want http, https or socks5)", u.Scheme)
-	}
-	if u.Host == "" {
-		return nil, fmt.Errorf("acmehub: ACME_HUB_PROXY: missing host")
-	}
 	return u, nil
 }
 
-func newHTTPClient(proxy *url.URL) *http.Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	if proxy != nil {
-		transport.Proxy = http.ProxyURL(proxy)
+// parseEnvBool parses a boolean environment variable. An empty value is false;
+// any value that is not a valid boolean is an error so a typo can never
+// silently disable a security-relevant exception.
+func parseEnvBool(name, raw string) (bool, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return false, nil
 	}
-	return &http.Client{
-		Timeout:   defaultTimeout,
-		Transport: transport,
+	v, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, fmt.Errorf("acmehub: %s: parse %q as boolean: %w", name, raw, err)
 	}
+	return v, nil
 }
 
 var (

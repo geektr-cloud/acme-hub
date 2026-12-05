@@ -31,6 +31,7 @@ jobs:
           GOOS: ${{ matrix.os }}
           GOARCH: ${{ matrix.arch }}
           CGO_ENABLED: "0"
+          GOWORK: "off"
         run: |
           xcaddy build --with github.com/geektr-cloud/acme-hub/integrations/caddy=./integrations/caddy
           mv caddy caddy-acmehub_${{ matrix.os }}_${{ matrix.arch }}

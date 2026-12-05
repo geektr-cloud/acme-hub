@@ -140,35 +140,14 @@ func TestMeta(t *testing.T) {
 	}
 }
 
-func TestParseIssueResponse(t *testing.T) {
-	body := `{
-		"commonName": "test.example.com",
-		"sans": ["test.example.com", "www.example.com"],
-		"privateKey": "PK",
-		"certificate": "CERT",
-		"chain": "CHAIN",
-		"fullchain": "FULL",
-		"notBefore": "2026-01-01T00:00:00Z",
-		"notAfter": "2026-04-01T00:00:00Z"
-	}`
-	c, err := ParseIssueResponse([]byte(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.CommonName != "test.example.com" {
-		t.Errorf("commonName: %s", c.CommonName)
-	}
-	if !c.NotBefore.Equal(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)) {
-		t.Errorf("notBefore: %v", c.NotBefore)
-	}
-	if len(c.SANs) != 2 {
-		t.Errorf("sans: %v", c.SANs)
-	}
-}
+func TestRenewAt(t *testing.T) {
+	nb := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	na := nb.Add(100 * time.Hour)
+	c := testCert(nb, na)
 
-func TestParseIssueResponseBadTime(t *testing.T) {
-	body := `{"notBefore":"nope","notAfter":"2026-04-01T00:00:00Z"}`
-	if _, err := ParseIssueResponse([]byte(body)); err == nil {
-		t.Fatal("expected error for bad notBefore")
+	// 0.9 * 100h = 90h after notBefore.
+	want := nb.Add(90 * time.Hour)
+	if got := RenewAt(c); !got.Equal(want) {
+		t.Errorf("RenewAt: got %s, want %s", got, want)
 	}
 }

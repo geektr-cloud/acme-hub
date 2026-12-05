@@ -3,6 +3,7 @@ module github.com/geektr-cloud/acme-hub/integrations/kubernetes
 go 1.27.4
 
 require (
+	github.com/geektr-cloud/acme-hub/integrations/acmehub-sdk v0.1.0
 	github.com/onsi/ginkgo/v2 v2.21.0
 	github.com/onsi/gomega v1.35.1
 	go.uber.org/zap v1.27.0

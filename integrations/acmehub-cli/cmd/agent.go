@@ -15,7 +15,6 @@ import (
 
 	"github.com/geektr-cloud/acme-hub/integrations/acmehub-cli/internal/backoff"
 	"github.com/geektr-cloud/acme-hub/integrations/acmehub-cli/internal/certkit"
-	"github.com/geektr-cloud/acme-hub/integrations/acmehub-cli/internal/client"
 	"github.com/geektr-cloud/acme-hub/integrations/acmehub-cli/internal/hook"
 )
 
@@ -65,11 +64,7 @@ func init() {
 
 // fetchAndRun fetches a cert and runs the configured hook.
 func fetchAndRun(ctx context.Context, cfg *Config, domains []string) (*certkit.Cert, error) {
-	cert, err := client.Fetch(ctx, client.Config{
-		Endpoint: cfg.Endpoint,
-		Token:    cfg.Token,
-		Proxy:    cfg.Proxy,
-	}, domains)
+	cert, err := cfg.Client.Issue(ctx, cfg.Endpoint, cfg.Token, domains)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +125,7 @@ func runDaemon(cfg *Config, domains []string) error {
 		}
 		lastFingerprint = fp
 
-		next := cert.RenewAt()
+		next := certkit.RenewAt(cert)
 		wait := time.Until(next)
 		if wait < 0 {
 			wait = 0

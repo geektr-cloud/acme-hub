@@ -28,7 +28,7 @@ spec:
             - --cluster-resource-namespace={{ include "acmehub-syncer.namespace" . }}
             - --max-concurrent-reconciles={{ .Values.maxConcurrentReconciles }}
             - --issue-timeout={{ .Values.issueTimeout }}
-          {{- if or .Values.acmeHubProxy .Values.acmeHubAllowedEndpoints }}
+          {{- if or .Values.acmeHubProxy .Values.acmeHubAllowedEndpoints .Values.acmeHubAllowInsecureLoopbackHTTP }}
           env:
             {{- with .Values.acmeHubProxy }}
             - name: ACME_HUB_PROXY
@@ -37,6 +37,10 @@ spec:
             {{- with .Values.acmeHubAllowedEndpoints }}
             - name: ACME_HUB_ALLOWED_ENDPOINTS
               value: {{ . | quote }}
+            {{- end }}
+            {{- if .Values.acmeHubAllowInsecureLoopbackHTTP }}
+            - name: ACME_HUB_ALLOW_INSECURE_LOOPBACK_HTTP
+              value: "true"
             {{- end }}
           {{- end }}
           ports:

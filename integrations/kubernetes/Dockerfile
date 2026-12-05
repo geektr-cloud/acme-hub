@@ -2,6 +2,10 @@ FROM golang:1.27.4 AS builder
 ARG TARGETOS
 ARG TARGETARCH
 
+# The isolated Docker context has no go.work or sibling modules; resolve the
+# published SDK module graph explicitly.
+ENV GOWORK=off
+
 WORKDIR /workspace
 COPY go.mod go.sum ./
 RUN go mod download

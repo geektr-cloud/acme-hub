@@ -21,7 +21,8 @@ import (
 const RenewRatio = 0.9
 
 // RenewAt returns the local renewal timestamp: notBefore + RenewRatio*lifetime.
-func (c *Cert) RenewAt() time.Time {
+// The policy is CLI-local; Certificate.MaxAge from the SDK is not used.
+func RenewAt(c *Cert) time.Time {
 	lifetime := c.NotAfter.Sub(c.NotBefore)
 	return c.NotBefore.Add(time.Duration(float64(lifetime) * RenewRatio))
 }
@@ -44,7 +45,7 @@ func Dispatch(c *Cert, args []string) ([]byte, error) {
 	case "chain":
 		return []byte(c.Chain), nil
 	case "renew-at":
-		return []byte(c.RenewAt().Format(time.RFC3339)), nil
+		return []byte(RenewAt(c).Format(time.RFC3339)), nil
 	case "until-expire":
 		return untilExpire(c, rest)
 	case "pkcs12":
@@ -127,7 +128,7 @@ func meta(c *Cert) ([]byte, error) {
 		"sans":       c.SANs,
 		"notBefore":  c.NotBefore.Format(time.RFC3339),
 		"notAfter":   c.NotAfter.Format(time.RFC3339),
-		"renewAt":    c.RenewAt().Format(time.RFC3339),
+		"renewAt":    RenewAt(c).Format(time.RFC3339),
 	}
 	b, err := json.Marshal(m)
 	if err != nil {

@@ -10,6 +10,9 @@ COPY . /build/plugin
 # Install xcaddy
 RUN go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
 
+# Build against the published acmehub-sdk module, not a local Go workspace.
+ENV GOWORK=off
+
 # Build caddy with acmehub plugin
 RUN CGO_ENABLED=0 xcaddy build \
     --with github.com/geektr-cloud/acme-hub/integrations/caddy=/build/plugin

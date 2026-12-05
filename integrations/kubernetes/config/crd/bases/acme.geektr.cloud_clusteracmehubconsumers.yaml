@@ -54,13 +54,13 @@ spec:
             properties:
               secretRef:
                 description: |-
-                  SecretRef references a consumer credential Secret (endpoint and token)
-                  in the --cluster-resource-namespace.
+                  SecretRef references a consumer credential Secret (dsn, or endpoint and
+                  token) in the --cluster-resource-namespace.
                 properties:
                   name:
                     description: |-
-                      Name of the Secret containing the acme-hub endpoint and token
-                      (keys: "endpoint", "token").
+                      Name of the Secret containing either the acme-hub DSN (key: "dsn")
+                      or the endpoint and token (keys: "endpoint", "token").
                     minLength: 1
                     type: string
                 required:
