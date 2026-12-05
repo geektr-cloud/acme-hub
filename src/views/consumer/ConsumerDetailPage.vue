@@ -10,8 +10,12 @@ import {
 } from "vue";
 import { VueFinalModal, useModal } from "vue-final-modal";
 import { PageDetail } from "@/components/acrux-ui/page";
-import { IconBtn } from "@/components/acrux-ui/base";
-import { RemovalButton, useFormModel } from "@/components/acrux-ui/actions";
+import { CopyBtn, IconBtn, VSeparator } from "@/components/acrux-ui/base";
+import {
+  ConfirmPopover,
+  RemovalButton,
+  useFormModel,
+} from "@/components/acrux-ui/actions";
 import {
   CopyTag,
   DataItem,
@@ -21,7 +25,7 @@ import {
   UUID,
 } from "@/components/acrux-ui/display";
 import { useRouteParams } from "@vueuse/router";
-import { useAsyncState, useHonoApi } from "@acrux/core";
+import { useAsyncState, useHonoApi, type Removal } from "@acrux/core";
 import {
   Card,
   CardAction,
@@ -33,8 +37,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConsumerStore } from "@/stores/consumers";
 import { useAcmeAccountStore } from "@/stores/acmeAccounts";
-import { client } from "@/utils/api";
+import { client, rpc } from "@/utils/api";
+import type { consumer } from "@server/core/consumers";
 import type { pki } from "@server/core/pki";
+import { formatAcmeHubDsn } from "./dsn";
 import { Edit, Plus, RefreshCw, ShieldCheck } from "@lucide/vue";
 import { useRouter } from "vue-router";
 import { Spinner } from "@/components/ui/spinner";
@@ -144,14 +150,58 @@ function onRequestCert() {
 
 onUnmounted(destroyCertModal);
 
-const rotateToken = async () => {
-  const res = await client.api.consumers[":id"]["rotate-token"].$post({
-    param: { id: id.value },
-  });
-  if (res.ok) {
-    item.value = await res.json();
-    void loadCerts(item.value?.token);
+// DSN 只作为复制按钮的输入，不进入页面文本、store 或日志。
+const copyDsn = computed(() => {
+  const current = item.value;
+  return current?.token ? formatAcmeHubDsn(current.id, current.token) : "";
+});
+
+const tokenActions = ref<HTMLElement>();
+const rotateConfirmationOpen = ref(false);
+let rotationCompletion:
+  { resolve: () => void; reject: (error: unknown) => void } | undefined;
+
+const [, rotateStatus, executeRotation] = useAsyncState(async () => {
+  try {
+    item.value = await rpc<consumer.Consumer>(
+      client.api.consumers[":id"]["rotate-token"].$post({
+        param: { id: id.value },
+      }),
+    );
+    rotationCompletion?.resolve();
+  } catch (error) {
+    rotationCompletion?.reject(error);
+    throw error;
+  } finally {
+    rotationCompletion = undefined;
   }
+}, undefined);
+
+const rotationContext: Removal<unknown> = [
+  rotateStatus,
+  executeRotation,
+  [item, status, reload],
+];
+
+const rotateToken = () => {
+  rotateConfirmationOpen.value = true;
+  return new Promise<void>((resolve, reject) => {
+    rotationCompletion = { resolve, reject };
+  });
+};
+
+watch(rotateConfirmationOpen, (open) => {
+  if (open) return;
+  rotationCompletion?.resolve();
+  rotationCompletion = undefined;
+});
+
+const focusRotateCancel = (event: Event) => {
+  event.preventDefault();
+  if (!(event.target instanceof HTMLElement)) return;
+  event.target
+    .querySelector<HTMLButtonElement>('button[aria-label="取消轮换"]')
+    ?.focus();
 };
 
 const onRemoved = () => {
@@ -199,11 +249,29 @@ watch(id, () => void reload());
             <DataItem label="名称">{{ item.name || "(未命名)" }}</DataItem>
             <DataItem label="描述">{{ item.description || "(无)" }}</DataItem>
             <DataItem label="Token">
-              <TokenDisplay
-                v-if="item.token"
-                :value="item.token"
-                :on-rotate="rotateToken"
-              />
+              <template v-if="item.token">
+                <span ref="tokenActions" class="inline-flex items-center gap-1">
+                  <TokenDisplay :value="item.token" :on-rotate="rotateToken" />
+                  <VSeparator />
+                  <CopyBtn
+                    type="button"
+                    :value="copyDsn"
+                    label="复制 DSN"
+                    aria-label="复制 DSN"
+                    copied-text="已复制 DSN"
+                    failed-text="复制 DSN 失败"
+                  />
+                </span>
+                <ConfirmPopover
+                  v-model:open="rotateConfirmationOpen"
+                  :anchor="tokenActions"
+                  :ctx="rotationContext"
+                  message="确定轮换 Token？旧 Token 与旧 DSN 将立即失效。"
+                  confirm-label="确认轮换"
+                  cancel-label="取消轮换"
+                  @open-auto-focus="focusRotateCancel"
+                />
+              </template>
               <span v-else class="text-muted-foreground">(无)</span>
             </DataItem>
             <DataItem label="绑定账户">

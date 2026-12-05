@@ -4,6 +4,10 @@ ACME 证书管理中枢的领域语言。本文只固定项目术语及其边界
 
 ## Language
 
+**ACMEHub DSN**:
+把 Consumer ID、Consumer token 与 acme-hub 服务地址合并为一个变量承载的完整凭据配置；它不包含证书域名、输出位置或部署策略，泄露后与 token 泄露等价。
+_Avoid_: 证书域名、endpoint URL、普通服务链接、非敏感配置
+
 **Consumer Source CIDR Allowlist**:
 允许某个消费者从哪些客户端网段请求 PKI 证书服务的来源地址集合；空集合表示不按来源地址限制。它是消费者身份与域名权限之外的独立边界。
 _Avoid_: 域名 allow、endpoint allowlist、deny rules
