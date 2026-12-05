@@ -1,0 +1,45 @@
+name: SDK CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "integrations/acmehub-sdk/**"
+      - "integrations/go.work*"
+      - ".github/workflows/sdk-ci.yaml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "integrations/acmehub-sdk/**"
+      - "integrations/go.work*"
+      - ".github/workflows/sdk-ci.yaml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: integrations/acmehub-sdk
+    env:
+      GOWORK: off
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.24.x"
+          cache: false
+
+      - name: Check go.mod
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Build
+        run: go build ./...
+
+      - name: Test
+        run: go test -race -shuffle=on -count=1 ./...
