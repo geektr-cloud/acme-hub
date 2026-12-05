@@ -33,7 +33,8 @@ jobs:
           CGO_ENABLED: "0"
           GOWORK: "off"
         run: |
-          xcaddy build --with github.com/geektr-cloud/acme-hub/integrations/caddy=./integrations/caddy
+          CADDY_VERSION="$(cd integrations/caddy && go list -m -f '{{.Version}}' github.com/caddyserver/caddy/v2)"
+          xcaddy build "$CADDY_VERSION" --with github.com/geektr-cloud/acme-hub/integrations/caddy=./integrations/caddy
           mv caddy caddy-acmehub_${{ matrix.os }}_${{ matrix.arch }}
 
       - name: Upload release asset

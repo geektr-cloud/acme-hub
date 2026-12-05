@@ -13,8 +13,9 @@ RUN go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
 # Build against the published acmehub-sdk module, not a local Go workspace.
 ENV GOWORK=off
 
-# Build caddy with acmehub plugin
-RUN CGO_ENABLED=0 xcaddy build \
+# Build the Caddy version selected by go.mod with the acmehub plugin.
+RUN CADDY_VERSION="$(cd /build/plugin && go list -m -f '{{.Version}}' github.com/caddyserver/caddy/v2)" && \
+    CGO_ENABLED=0 xcaddy build "$CADDY_VERSION" \
     --with github.com/geektr-cloud/acme-hub/integrations/caddy=/build/plugin
 
 FROM alpine:latest
