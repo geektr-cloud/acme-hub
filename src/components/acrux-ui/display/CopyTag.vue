@@ -2,13 +2,8 @@
 import type { HTMLAttributes } from "vue";
 import { computed } from "vue";
 import { cn } from "cn";
-import { Badge, type BadgeVariants } from "@/components/ui/badge";
-import {
-  CopyBtn,
-  EmptyValue,
-  Text,
-  VSeparator,
-} from "@/components/acrux-ui/base";
+import { Badge, type BadgeVariants } from "../../ui/badge";
+import { CopyBtn, EmptyValue, Text, VSeparator } from "../base";
 
 defineOptions({ name: "CopyTag", inheritAttrs: false });
 

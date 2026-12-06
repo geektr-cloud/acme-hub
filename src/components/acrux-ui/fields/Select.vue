@@ -13,16 +13,16 @@ import {
 } from "vue";
 import { X } from "@lucide/vue";
 import type { AcceptableValue } from "reka-ui";
-import type { AsyncStatus } from "@acrux/core";
+import type { AsyncStatus } from "@geektr.cloud/acrux-core";
 import {
   Select as SelectRoot,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
-import { IconBtn } from "@/components/acrux-ui/base";
+} from "../../ui/select";
+import { Skeleton } from "../../ui/skeleton";
+import { IconBtn } from "../base";
 import { cn } from "cn";
 import FieldError from "./FieldError.vue";
 import { useFieldAccessibility } from "./fieldAccessibility";

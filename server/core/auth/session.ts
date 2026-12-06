@@ -1,6 +1,9 @@
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
-import { createAuthSession, type AuthSession } from "@acrux/auth/server";
+import {
+  createAuthSession,
+  type AuthSession,
+} from "@geektr.cloud/acrux-auth/server";
 import { db, schema } from "@server/db";
 
 const AUTH_SESSION_SECRET_KEY = "auth_session_secret";

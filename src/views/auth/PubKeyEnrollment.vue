@@ -15,7 +15,7 @@ import {
   type PubKeyClientSubmitPayload,
   type PubKeyPasskeyKeysResult,
   type ResolvedPubKey,
-} from "@acrux/auth";
+} from "@geektr.cloud/acrux-auth";
 import { Text } from "@/components/acrux-ui/base";
 import { Notice } from "@/components/acrux-ui/display";
 import { Button } from "@/components/ui/button";

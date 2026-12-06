@@ -1,4 +1,4 @@
-# 管理端鉴权迁到 `@acrux/auth`，Access OIDC 可选
+# 管理端鉴权迁到 `@geektr.cloud/acrux-auth`，Access OIDC 可选
 
 **Status**: superseded by ADR 0004
 
@@ -9,14 +9,14 @@
 acme-hub 现有登录是一个自写的布尔 signed cookie（`auth=ok`）：cookie 由
 `API_TOKEN` 做 HMAC，登录口令则支持 settings 动态覆盖。它没有身份概念，也
 无法接入 IdP，协议代码无法与其它 acrux 应用共享。acrux 已提供 source-only 的
-`@acrux/auth`，包含 signed session、Cloudflare Access OIDC 路由与前端
+`@geektr.cloud/acrux-auth`，包含 signed session、Cloudflare Access OIDC 路由与前端
 `AuthLogin` 组件。本次只把管理端鉴权升级到该契约，同时保留 acme-hub 的
 单管理员模型、动态口令和对外 PKI 的独立认证。
 
 ## 决定
 
-- **消费边界**：SPA 只从 `@acrux/auth` 根入口值导入 `AuthLogin`、
-  `sanitizeNext` 与 provider 类型；Worker 只从 `@acrux/auth/server` 值导入
+- **消费边界**：SPA 只从 `@geektr.cloud/acrux-auth` 根入口值导入 `AuthLogin`、
+  `sanitizeNext` 与 provider 类型；Worker 只从 `@geektr.cloud/acrux-auth/server` 值导入
   `createAuthSession`、`createOidcRoutes`、`cloudflare`。SPA 不得值导入 server
   入口，避免把 Hono / OIDC 依赖打进前端。
 - **Session**：`server/core/auth/session.ts` 用
@@ -55,7 +55,7 @@ acme-hub 现有登录是一个自写的布尔 signed cookie（`auth=ok`）：coo
   userpass 的 Origin 校验与 OIDC 的 `redirect_uri` / token exchange。经 Vite 时
   Worker 看到的请求 origin 可能丢端口，不能依赖自动推导，否则本地回调与 Access
   登记地址不一致。
-- **宿主 UI 配套**：`main.css` 同时扫描 `@acrux/auth` 与 acrux-ui 的 workspace
+- **宿主 UI 配套**：`main.css` 同时扫描 `@geektr.cloud/acrux-auth` 与 acrux-ui 的 npm 包
   源码，并定义 Notice 使用的 info / success / warning 语义 token。实体 Editor 统一用
   registry 副本的 `FormShell` 处理原生提交、校验和失败留存，保存错误用 `Notice` 展示。
 - **不采用**：静态单凭据 env 登录、Passkey、PGP 授权 Passkey。acme-hub 是单管
@@ -74,7 +74,7 @@ acme-hub 现有登录是一个自写的布尔 signed cookie（`auth=ok`）：coo
 - `CLOUDFLARE_ACCESS_ALLOWED_EMAIL` 是部署期配置，不是数据库设置；不支持页面内修改。
 - session 与 OIDC transaction 共用 `API_TOKEN` 这一 HMAC secret，靠 signed
   value 的 `s1.` / `tx1.` 前缀隔离用途。没有独立的 session secret。
-- `@acrux/auth` 不内置登录限流；生产需要在边缘（WAF / rate limit）限制登录端
+- `@geektr.cloud/acrux-auth` 不内置登录限流；生产需要在边缘（WAF / rate limit）限制登录端
   点，不能把这一层当成已具备。
 - `__Host-` cookie 要求 Secure。现代浏览器允许 `http://localhost` 使用 Secure
   cookie，但通过局域网 IP 访问本地开发环境会失败，应始终用 `localhost:5173`。

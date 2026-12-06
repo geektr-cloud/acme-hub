@@ -1,4 +1,4 @@
-import type { PasskeyRegistrationMetadata } from "@acrux/auth";
+import type { PasskeyRegistrationMetadata } from "@geektr.cloud/acrux-auth";
 
 export type PasskeyMetadata = PasskeyRegistrationMetadata;
 

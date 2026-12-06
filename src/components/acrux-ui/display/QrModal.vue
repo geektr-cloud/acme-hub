@@ -3,8 +3,8 @@ import { onMounted, ref, useId } from "vue";
 import { VueFinalModal } from "vue-final-modal";
 import QRCode from "qrcode";
 import { X } from "@lucide/vue";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { IconBtn, Text } from "@/components/acrux-ui/base";
+import { Card, CardContent, CardHeader } from "../../ui/card";
+import { IconBtn, Text } from "../base";
 
 defineOptions({ name: "QrModal" });
 

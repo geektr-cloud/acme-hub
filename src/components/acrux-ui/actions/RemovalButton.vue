@@ -2,11 +2,11 @@
 import type { HTMLAttributes } from "vue";
 import { computed, ref } from "vue";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/acrux-ui/base";
+import { Button } from "../../ui/button";
+import { Icon } from "../base";
 import { Trash } from "@lucide/vue";
 import ConfirmPopover from "./ConfirmPopover.vue";
-import type { Removal } from "@acrux/core";
+import type { Removal } from "@geektr.cloud/acrux-core";
 
 defineOptions({ name: "RemovalButton", inheritAttrs: false });
 

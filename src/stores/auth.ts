@@ -1,4 +1,7 @@
-import { authenticatePasskey, getPasskeyStatus } from "@acrux/auth";
+import {
+  authenticatePasskey,
+  getPasskeyStatus,
+} from "@geektr.cloud/acrux-auth";
 import { defineStore } from "pinia";
 import { ref } from "vue";
 

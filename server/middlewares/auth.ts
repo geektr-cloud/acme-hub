@@ -1,5 +1,5 @@
 import { createMiddleware } from "hono/factory";
-import { HttpErr } from "@acrux/server";
+import { HttpErr } from "@geektr.cloud/acrux-server";
 import { getAuthSession } from "@server/core/auth/session";
 
 /**

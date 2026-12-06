@@ -7,8 +7,8 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import { Icon } from "@/components/acrux-ui/base";
+} from "../../ui/collapsible";
+import { Icon } from "../base";
 
 defineOptions({ name: "Disclosure", inheritAttrs: false });
 

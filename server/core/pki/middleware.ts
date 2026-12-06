@@ -1,6 +1,6 @@
 import { createMiddleware } from "hono/factory";
 import { eq } from "drizzle-orm";
-import { HttpErr } from "@acrux/server";
+import { HttpErr } from "@geektr.cloud/acrux-server";
 import { db, schema } from "@server/db";
 import type { Consumer } from "@server/db/schema";
 import { isSourceAllowed } from "@server/core/consumers/cidr";

@@ -1,6 +1,6 @@
 import { Client as AcmeClient, crypto as acmeCrypto } from "@geektr/acme-dns01";
 import { env } from "cloudflare:workers";
-import { HttpErr } from "@acrux/server";
+import { HttpErr } from "@geektr.cloud/acrux-server";
 import { createDnsClient } from "@server/utils/dns-clients";
 import type { DnsClient } from "@server/utils/dns-clients";
 import { DigResolver } from "@server/utils/dig-resolver";

@@ -7,7 +7,7 @@ import {
   watch,
   type HTMLAttributes,
 } from "vue";
-import { Textarea } from "@/components/ui/textarea";
+import { Textarea } from "../../ui/textarea";
 import { cn } from "cn";
 import FieldError from "./FieldError.vue";
 import { useFieldAccessibility } from "./fieldAccessibility";
@@ -104,7 +104,7 @@ const onInput = (event: Event) => {
     <Textarea
       :id="fieldId"
       v-bind="attrs"
-      :value="text"
+      :model-value="text"
       :disabled="disabled"
       :aria-invalid="invalidState"
       :aria-describedby="describedBy"

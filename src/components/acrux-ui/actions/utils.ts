@@ -8,8 +8,10 @@ import {
   ref,
   useId,
 } from "vue";
-import { useModal, VueFinalModal } from "vue-final-modal";
-import { Card, CardContent } from "@/components/ui/card";
+import { useModal } from "vue-final-modal";
+import { Card, CardContent } from "../../ui/card";
+import { createAsyncLoaderRetry, Text } from "../base";
+import { AsyncError } from "../display";
 
 /** 表单组件必须接收的 id（undefined 表示新建）。 */
 export interface FormModelProps {
@@ -36,9 +38,19 @@ export interface UseFormModelOptions {
   title?: string;
   /** 无可见标题时的可访问名称，默认“表单”。 */
   ariaLabel?: string;
+  /** 异步表单加载中的可见状态文案。 */
+  loadingText?: string;
+  /** 异步表单加载失败的标题。 */
+  errorText?: string;
+  /** 重新执行异步表单 loader 的按钮文案。 */
+  retryLabel?: string;
   /** 模态关闭后回调；调用方可在此刷新详情等数据。 */
   onClosed?: () => void;
 }
+
+const AsyncVueFinalModal = defineAsyncComponent(
+  async () => (await import("vue-final-modal")).VueFinalModal,
+);
 
 export const useFormModel = (
   loader: FormModelLoader,
@@ -46,13 +58,49 @@ export const useFormModel = (
 ) => {
   const id = ref<string>();
   const titleId = `acrux-form-title-${useId()}`;
-  const AsyncForm = defineAsyncComponent(async () => (await loader()).default);
+  const asyncRetry = createAsyncLoaderRetry();
+  const loadingText = () => options.loadingText ?? "表单加载中…";
+  const errorText = () => options.errorText ?? "表单加载失败";
+  const retryLabel = () => options.retryLabel ?? "重试";
+  const AsyncForm = asyncRetry.withRetryBoundary(
+    defineAsyncComponent({
+      loader: async () => (await loader()).default,
+      delay: 0,
+      loadingComponent: defineComponent({
+        name: "FormModelLoading",
+        inheritAttrs: false,
+        setup() {
+          return () =>
+            h(
+              Text,
+              { variant: "muted", role: "status", class: "py-4" },
+              loadingText(),
+            );
+        },
+      }),
+      errorComponent: defineComponent({
+        name: "FormModelError",
+        inheritAttrs: false,
+        props: { error: { type: null, required: true } },
+        setup(props) {
+          return () =>
+            h(AsyncError, {
+              error: props.error,
+              title: errorText(),
+              retryLabel: retryLabel(),
+              onRetry: asyncRetry.retry,
+            });
+        },
+      }),
+      onError: asyncRetry.onError,
+    }),
+  );
 
   const component = defineComponent({
     setup() {
       return () =>
         h(
-          VueFinalModal,
+          AsyncVueFinalModal,
           {
             class: "flex overflow-y-auto py-[10vh]",
             contentClass: "m-auto flex w-full flex-col max-w-5xl px-4",

@@ -8,9 +8,9 @@
 
 @import "shadcn-vue/tailwind.css";
 
-/* workspace 包中的组件源码需要显式纳入扫描。 */
-@source "../../../../packages/acrux-auth/src";
-@source "../../../../packages/acrux-ui/src";
+/* 本地组件自动扫描；@geektr.cloud/acrux-auth 及其内部 @geektr.cloud/acrux-ui 需从 node_modules 显式扫描。 */
+@source "../../node_modules/@geektr.cloud/acrux-auth/src";
+@source "../../node_modules/@geektr.cloud/acrux-auth/../acrux-ui/src";
 
 @layer base {
   input[type="number"]::-webkit-outer-spin-button,

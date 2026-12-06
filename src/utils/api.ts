@@ -1,7 +1,7 @@
 import { type ClientResponse, hc } from "hono/client";
 import type { AppType } from "@server/index";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import { setResponseInterceptor } from "@acrux/core";
+import { setResponseInterceptor } from "@geektr.cloud/acrux-core";
 import { useAuthStore } from "@/stores/auth";
 import router from "@/router";
 
@@ -21,7 +21,7 @@ const handleUnauthorized = () => {
   }
 };
 
-// 把 401 处理注入 @acrux/core 的 useHonoApi，使所有 store 调用统一享有重定向行为。
+// 把 401 处理注入 @geektr.cloud/acrux-core 的 useHonoApi，使所有 store 调用统一享有重定向行为。
 setResponseInterceptor(({ status }) => {
   if (status === 401) {
     handleUnauthorized();

@@ -2,7 +2,7 @@
 import type { HTMLAttributes } from "vue";
 import { computed } from "vue";
 import { cn } from "cn";
-import { EmptyValue, Text } from "@/components/acrux-ui/base";
+import { EmptyValue, Text } from "../base";
 
 defineOptions({ name: "MultiLine", inheritAttrs: false });
 

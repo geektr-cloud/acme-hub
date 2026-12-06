@@ -4,8 +4,8 @@ import type { HTMLAttributes } from "vue";
 import { computed } from "vue";
 import { RouterLink, type RouteLocationRaw } from "vue-router";
 import { cn } from "cn";
-import { Badge, type BadgeVariants } from "@/components/ui/badge";
-import { EmptyValue } from "@/components/acrux-ui/base";
+import { Badge, type BadgeVariants } from "../../ui/badge";
+import { EmptyValue } from "../base";
 
 defineOptions({ name: "Route", inheritAttrs: false });
 

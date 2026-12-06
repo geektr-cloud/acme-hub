@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PubKeyPasskeyRegisterRequest } from "@acrux/auth/server";
+import type { PubKeyPasskeyRegisterRequest } from "@geektr.cloud/acrux-auth/server";
 
 export type PasskeyRegistrationMetadata = NonNullable<
   PubKeyPasskeyRegisterRequest["metadata"]

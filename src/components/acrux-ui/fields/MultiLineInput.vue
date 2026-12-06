@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { nextTick, ref, useId, watch, type HTMLAttributes } from "vue";
 import { Plus, X } from "@lucide/vue";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { IconBtn } from "@/components/acrux-ui/base";
+import { Input } from "../../ui/input";
+import { Button } from "../../ui/button";
+import { IconBtn } from "../base";
 import { cn } from "cn";
 
 defineOptions({ name: "MultiLineInput" });

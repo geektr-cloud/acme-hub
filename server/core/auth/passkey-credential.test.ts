@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PubKeyPasskeyCompletionInput } from "@acrux/auth/server";
+import type { PubKeyPasskeyCompletionInput } from "@geektr.cloud/acrux-auth/server";
 import {
   allowsAnonymousRegistration,
   completePasskeyRegistration,

@@ -1,15 +1,11 @@
 <script setup lang="ts" generic="T">
 import { computed, ref, useId, watch, type HTMLAttributes } from "vue";
 import { Pencil, SquareCheck, Trash2 } from "@lucide/vue";
-import type { AsyncStatus } from "@acrux/core";
-import { Icon, IconBtn, Text } from "@/components/acrux-ui/base";
-import { Input } from "@/components/ui/input";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { Skeleton } from "@/components/ui/skeleton";
+import type { AsyncStatus } from "@geektr.cloud/acrux-core";
+import { Icon, IconBtn, Text } from "../base";
+import { Input } from "../../ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
+import { Skeleton } from "../../ui/skeleton";
 import { cn } from "cn";
 import FieldError from "./FieldError.vue";
 import { useFieldAccessibility } from "./fieldAccessibility";

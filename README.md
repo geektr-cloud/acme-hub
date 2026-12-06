@@ -25,15 +25,15 @@ acme-hub 的外部消费者实现，各自独立 Go module：
 
 ## 技术栈
 
-| 层      | 选型                                                                   |
-| ------- | ---------------------------------------------------------------------- |
-| Runtime | Cloudflare Workers（`workerd`，`nodejs_compat` 仍需保留——`Buffer` 等） |
-| API     | Hono 4 + `@hono/zod-validator` + zod 4                                 |
-| DB      | D1（SQLite）+ Drizzle ORM（`1.0.0-rc.6`）                              |
-| ACME    | `@geektr/acme-dns01`（DNS-01 only，native fetch，Web Crypto）          |
-| Auth    | `@acrux/auth`（Passkey + PGP 授权 bootstrap + signed session）         |
-| SPA     | Vue 3 + Pinia + Vue Router + Tailwind 4 + shadcn-vue + reka-ui         |
-| ID      | UUIDv7（应用层 `uuid` 包生成，时间有序）                               |
+| 层      | 选型                                                                        |
+| ------- | --------------------------------------------------------------------------- |
+| Runtime | Cloudflare Workers（`workerd`，`nodejs_compat` 仍需保留——`Buffer` 等）      |
+| API     | Hono 4 + `@hono/zod-validator` + zod 4                                      |
+| DB      | D1（SQLite）+ Drizzle ORM（`1.0.0-rc.6`）                                   |
+| ACME    | `@geektr/acme-dns01`（DNS-01 only，native fetch，Web Crypto）               |
+| Auth    | `@geektr.cloud/acrux-auth`（Passkey + PGP 授权 bootstrap + signed session） |
+| SPA     | Vue 3 + Pinia + Vue Router + Tailwind 4 + shadcn-vue + reka-ui              |
+| ID      | UUIDv7（应用层 `uuid` 包生成，时间有序）                                    |
 
 ## 跑起来
 
@@ -64,7 +64,7 @@ CFPAL_ENDPOINT=
 
 ## 登录与 Passkey 管理
 
-管理端只有固定管理员 `root`，唯一登录方式是 Passkey，没有 userpass、共享 `API_TOKEN` 或 Cloudflare Access OIDC 兜底。认证协议由 `@acrux/auth` 提供，acme-hub 负责 D1 持久化与状态门禁。
+管理端只有固定管理员 `root`，唯一登录方式是 Passkey，没有 userpass、共享 `API_TOKEN` 或 Cloudflare Access OIDC 兜底。认证协议由 `@geektr.cloud/acrux-auth` 提供，acme-hub 负责 D1 持久化与状态门禁。
 
 ### 无凭据 bootstrap
 
@@ -235,13 +235,27 @@ pnpm deploy
 
 升级后旧管理 cookie 全部失效。尚未登记 Passkey 时，首次访问只显示 PGP 授权 bootstrap；登记成功后仍需再完成一次 Passkey 登录。
 
-## 关于上层工作区
+## Acrux 依赖
 
-当前仓库依赖未发布的 `@acrux/*` 包，临时被上层 pnpm 工作区以 `workspace:*` 收录，直接引用源码。这只是过渡安排：acme-hub 仍是独立仓库、独立项目，构建、部署与提交都在本目录进行。acrux 发布到 npm 后这些依赖会换成正常版本号。
+`@geektr.cloud/acrux-core`、`@geektr.cloud/acrux-server`、`@geektr.cloud/acrux-auth` 与开发依赖 `@geektr.cloud/acrux-eslint-config` 使用正常 semver 从 npm 安装。本仓库有独立的 `pnpm-workspace.yaml` 与 `pnpm-lock.yaml`，不依赖上层 workspace。
 
-acrux-ui 组件的升级方式是从 registry 重新 `npx shadcn-vue add @acrux/<item>`，同步 base / display / fields / page / actions 五组；本仓库不保留发布 manifest 或 `registry:build` 脚本。上层工作区的 `registry:build` / `sync:acrux-ui` 是发布与上游同步工具，不是消费端升级路径。
+acrux-ui 五组只通过标准 shadcn-vue CLI 从 `components.json` 配置的生产 registry 安装与升级，不从上层源码手工复制：
 
-实体 Editor 用 `FormShell` 承载原生表单提交、校验与保存状态，只在成功后关闭；保存错误与设置页错误用 `Notice` 呈现。`src/assets/main.css` 需扫描 acrux-ui 源码，并保留 Notice 使用的 info / success / warning 语义 token。
+```bash
+pnpm exec shadcn-vue add @acrux/base @acrux/display @acrux/fields @acrux/page @acrux/actions --overwrite --yes
+# 或使用等价的 npx shadcn-vue add ... 标准写法
+```
+
+`src/components/acrux-ui/**` 是 CLI 写入的本地源码，会由 Tailwind 自动扫描。`src/assets/main.css` 只需为 `@geektr.cloud/acrux-auth` 的 `PubKeyClient` 及其内部 `@geektr.cloud/acrux-ui` 增加 node_modules 扫描：
+
+```css
+@source "../../node_modules/@geektr.cloud/acrux-auth/src";
+@source "../../node_modules/@geektr.cloud/acrux-auth/../acrux-ui/src";
+```
+
+不要仅为样式扫描新增 `@geektr.cloud/acrux-ui` 直接依赖。`src/assets/main.css` 仍需保留 Notice 使用的 info / success / warning 语义 token。
+
+实体 Editor 用 `FormShell` 承载原生表单提交、校验与保存状态，只在成功后关闭；保存错误与设置页错误用 `Notice` 呈现。
 
 ## License
 

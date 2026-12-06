@@ -1,7 +1,17 @@
 import type { ReferenceElement } from "reka-ui";
 import { computed, defineComponent, h, ref, watch } from "vue";
 import _ConfirmPopover from "./ConfirmPopover.vue";
-import type { BaseData, BaseId, UseRemoval } from "@acrux/core";
+import type {
+  AsyncStatus,
+  BaseData,
+  BaseId,
+  Removal,
+  UseRemoval,
+} from "@geektr.cloud/acrux-core";
+
+export type ConfirmAction =
+  | readonly [status: AsyncStatus, execute: () => Promise<void>]
+  | Removal<unknown>;
 
 export { useFormModel } from "./utils";
 export type {
@@ -14,6 +24,9 @@ export type {
 export { default as FormShell } from "./FormShell.vue";
 export { default as RemovalButton } from "./RemovalButton.vue";
 export { default as ConfirmPopover } from "./ConfirmPopover.vue";
+export { default as Stepper } from "./Stepper.vue";
+export { createStepperState } from "./stepper";
+export type { StepperItem, StepperSlotProps, StepperState } from "./stepper";
 
 export interface ConfirmPopoverOptions<T extends BaseData> {
   message: string | ((src: T | undefined) => string);

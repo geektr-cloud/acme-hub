@@ -9,8 +9,8 @@ import {
   AlertAction,
   AlertDescription,
   AlertTitle,
-} from "@/components/ui/alert";
-import { Icon } from "@/components/acrux-ui/base";
+} from "../../ui/alert";
+import { Icon } from "../base";
 
 defineOptions({ name: "Notice", inheritAttrs: false });
 

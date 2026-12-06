@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { clampLimit } from "@acrux/server";
+import { clampLimit } from "@geektr.cloud/acrux-server";
 import { parseAccountFilter } from "./schema";
 import { listLogs } from "./service";
 

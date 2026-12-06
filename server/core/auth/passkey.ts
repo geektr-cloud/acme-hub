@@ -4,7 +4,7 @@ import {
   createPasskeyCredentialStore,
   createPasskeyRoutes,
   type PasskeyCredentialStore,
-} from "@acrux/auth/server";
+} from "@geektr.cloud/acrux-auth/server";
 import {
   allowsAnonymousRegistration,
   type PasskeyConfiguration,
