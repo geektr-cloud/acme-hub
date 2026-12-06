@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, reactive } from "vue";
-import { useAsyncState, useHonoApi } from "@acrux/core";
+import { useAsyncState, useHonoApi } from "@geektr.cloud/acrux-core";
 import { client } from "@/utils/api";
 import { Notice } from "@/components/acrux-ui/display";
 import { PageEntry } from "@/components/acrux-ui/page";

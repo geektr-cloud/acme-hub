@@ -5,7 +5,7 @@ import { computed } from "vue";
 import { format as formatDate, formatDistanceToNow } from "date-fns";
 import { zhCN } from "date-fns/locale/zh-CN";
 import { cn } from "cn";
-import { EmptyValue, VSeparator } from "@/components/acrux-ui/base";
+import { EmptyValue, VSeparator } from "../base";
 
 defineOptions({ name: "DateFormatter", inheritAttrs: false });
 

@@ -8,7 +8,10 @@ const props = defineProps<{
 </script>
 
 <template>
-  <div data-slot="empty-title" :class="cn('text-sm font-medium', props.class)">
+  <div
+    data-slot="empty-title"
+    :class="cn('text-sm font-medium cn-font-heading', props.class)"
+  >
     <slot />
   </div>
 </template>

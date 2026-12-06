@@ -1,2 +1,2 @@
-export { paramId, paramIdOrName } from "@acrux/server";
+export { paramId, paramIdOrName } from "@geektr.cloud/acrux-server";
 export * from "./auth";

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Text } from "@/components/acrux-ui/base";
+import { Text } from "../base";
 
 defineOptions({ name: "FieldError", inheritAttrs: false });
 </script>

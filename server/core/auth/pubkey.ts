@@ -4,7 +4,7 @@ import {
   createPubKeyPasskeyRoutes,
   createPubKeyResolver,
   type PubKeyResolver,
-} from "@acrux/auth/server";
+} from "@geektr.cloud/acrux-auth/server";
 import {
   allowsAnonymousRegistration,
   completePasskeyRegistration,

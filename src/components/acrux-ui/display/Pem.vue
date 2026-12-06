@@ -4,13 +4,7 @@ import type { HTMLAttributes } from "vue";
 import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
 import { cn } from "cn";
 import { Download, Eye, EyeClosed } from "@lucide/vue";
-import {
-  CopyBtn,
-  EmptyValue,
-  IconBtn,
-  Text,
-  VSeparator,
-} from "@/components/acrux-ui/base";
+import { CopyBtn, EmptyValue, IconBtn, Text, VSeparator } from "../base";
 import { pemFingerprints, type PemEncode } from "./pem";
 
 defineOptions({ name: "Pem", inheritAttrs: false });

@@ -12,7 +12,7 @@ import {
   UUID,
 } from "@/components/acrux-ui/display";
 import { useRouteParams } from "@vueuse/router";
-import { useAsyncState, useHonoApi } from "@acrux/core";
+import { useAsyncState, useHonoApi } from "@geektr.cloud/acrux-core";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useCertificateStore } from "@/stores/certificates";

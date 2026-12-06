@@ -3,8 +3,8 @@ import type { HTMLAttributes } from "vue";
 import { computed, getCurrentInstance, useAttrs } from "vue";
 import { Plus, RotateCcw } from "@lucide/vue";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
-import { Text } from "@/components/acrux-ui/base";
+import { Button } from "../../ui/button";
+import { Text } from "../base";
 import PageState from "./PageState.vue";
 import { hasPageListener } from "./pageState";
 
@@ -118,6 +118,8 @@ const stateListeners = () => ({
         </Button>
       </div>
     </header>
+
+    <slot name="toolbar" />
 
     <PageState
       v-bind="stateListeners()"

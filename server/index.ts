@@ -12,7 +12,7 @@ import { settingRoutes } from "@server/core/settings/routes";
 import { logRoutes } from "@server/core/logs/routes";
 import { pruneExpiredLogs } from "@server/core/logs/service";
 import { requireAuth } from "@server/middlewares/auth";
-import { ErrorHandler } from "@acrux/server";
+import { ErrorHandler } from "@geektr.cloud/acrux-server";
 import { cleanupIdleCertificates } from "@server/core/pki/cleanup";
 import { scanAndRenew } from "@server/core/pki/cron";
 

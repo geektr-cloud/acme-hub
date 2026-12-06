@@ -10,7 +10,7 @@
 
 ADR 0003 引入了 userpass 与可选 Cloudflare Access OIDC，但它们仍依赖共享口令、IdP 配置和额外 secret。acme-hub 只有固定管理员 `root`，不需要多用户登录；当前目标是只保留一把持久化 Passkey，并在首次部署或 Passkey 被运维删除后，用管理员已有 PGP 私钥授权重新登记。
 
-首次登记必须同时满足两个条件：匿名访客不能绕过授权直接写入 Passkey；登记过程本身也不能先建立管理 session。认证协议继续由 `@acrux/auth` 提供，acme-hub 只负责持久化、状态门禁与协议组装。现有 `Setting` 表可以承载凭据与 session secret，不需要新表或迁移。
+首次登记必须同时满足两个条件：匿名访客不能绕过授权直接写入 Passkey；登记过程本身也不能先建立管理 session。认证协议继续由 `@geektr.cloud/acrux-auth` 提供，acme-hub 只负责持久化、状态门禁与协议组装。现有 `Setting` 表可以承载凭据与 session secret，不需要新表或迁移。
 
 ## 决定
 
@@ -19,7 +19,7 @@ ADR 0003 引入了 userpass 与可选 Cloudflare Access OIDC，但它们仍依�
 - 删除 `API_TOKEN`、userpass / `admin_password`、Cloudflare Access OIDC 及其 env。唯一管理员是 `root`，唯一登录方式是 Passkey，没有密码或 OIDC 兜底。
 - 唯一 auth 信任源 env 是 `INITIAL_PUBLIC_KEY=github:geektheripper`。它是公开 PGP key source，不是 secret，只用于授权 bootstrap；真实私钥始终由管理员持有。
 - `PUBLIC_ORIGIN` 继续作为 WebAuthn / PGP 同源校验与 WebAuthn `expectedOrigin` 的显式来源：生产为 `https://acme.geektr.cloud`，本地必须为 `http://localhost:5173`。不能从经 Vite 代理的请求自动推导。
-- SPA 的 Passkey / PubKey helpers 与 `PubKeyClient` 只从 `@acrux/auth` 根入口值导入，公开纯类型也只从根入口导入。Worker 只从 `@acrux/auth/server` 导入 `createAuthSession`、`createPasskeyRoutes`、`createPubKeyPasskeyRoutes`、`createPubKeyResolver`。不在 acme-hub 复制或 fork WebAuthn、OpenPGP、proof message、challenge 或 signed-cookie 协议。
+- SPA 的 Passkey / PubKey helpers 与 `PubKeyClient` 只从 `@geektr.cloud/acrux-auth` 根入口值导入，公开纯类型也只从根入口导入。Worker 只从 `@geektr.cloud/acrux-auth/server` 导入 `createAuthSession`、`createPasskeyRoutes`、`createPubKeyPasskeyRoutes`、`createPubKeyResolver`。不在 acme-hub 复制或 fork WebAuthn、OpenPGP、proof message、challenge 或 signed-cookie 协议。
 - session cookie 只保存 opaque identity `passkey:root`。PGP 验签或匿名 WebAuthn attestation 都不会直接建立 session；只有随后的 Passkey login verify 成功才写 session。
 
 ### 未配置时的 PGP 授权 bootstrap
@@ -51,7 +51,7 @@ PGP 路由使用 staging store 完成验签，不能直接污染真实 Passkey �
 
 - 所有管理端 `/api/*` 方法仍需要有效 session，包括 `GET` / `HEAD`；只有 `/api/auth/*` 下最小必要的登录、状态与 bootstrap 端点允许匿名访问，不能整组无差别放行。
 - `INITIAL_PUBLIC_KEY` 与 `PUBLIC_ORIGIN` 都是部署配置。生产仍必须使用 HTTPS；本地 WebAuthn 与 `__Host-` cookie 只使用 `localhost` Secure Context，不使用局域网 IP。
-- `@acrux/auth` 不替代边缘限流。生产必须通过 WAF / rate limit 保护公开登录和注册端点。
+- `@geektr.cloud/acrux-auth` 不替代边缘限流。生产必须通过 WAF / rate limit 保护公开登录和注册端点。
 - 旧 `API_TOKEN`、userpass、OIDC 及其 cookie 全部失效。升级后必须完成 PGP bootstrap（尚无凭据时）并使用 Passkey 重新登录。
 
 ### 对外 PKI 不变

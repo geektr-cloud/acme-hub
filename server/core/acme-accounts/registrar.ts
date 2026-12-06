@@ -1,5 +1,5 @@
 import { Client, crypto } from "@geektr/acme-dns01";
-import { HttpErr } from "@acrux/server";
+import { HttpErr } from "@geektr.cloud/acrux-server";
 import { acmeProxyFor } from "@server/utils/acme-proxy";
 import type { Creds } from "./schema";
 

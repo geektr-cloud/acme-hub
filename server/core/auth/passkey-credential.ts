@@ -3,7 +3,7 @@ import {
   type PasskeyCredentialConfig,
   type PubKeyPasskeyCompletionInput,
   type PubKeyPasskeyCompletionResult,
-} from "@acrux/auth/server";
+} from "@geektr.cloud/acrux-auth/server";
 
 export const PASSKEY_SETTING_KEY = "passkey_credential";
 export const PASSKEY_SETTING_PREFIX = `${PASSKEY_SETTING_KEY}:`;

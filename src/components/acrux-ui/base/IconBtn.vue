@@ -3,7 +3,7 @@ import type { AsTag } from "reka-ui";
 import type { Component, HTMLAttributes } from "vue";
 import { computed } from "vue";
 import { cn } from "cn";
-import { Button, type ButtonVariants } from "@/components/ui/button";
+import { Button, type ButtonVariants } from "../../ui/button";
 import Icon from "./Icon.vue";
 
 defineOptions({ name: "IconBtn" });

@@ -1,4 +1,4 @@
-import { HttpErr } from "@acrux/server";
+import { HttpErr } from "@geektr.cloud/acrux-server";
 
 export function isWildcard(d: string): boolean {
   return d.startsWith("*.");

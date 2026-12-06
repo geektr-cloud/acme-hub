@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { HttpErr } from "@acrux/server";
+import { HttpErr } from "@geektr.cloud/acrux-server";
 import { db, schema } from "@server/db";
 import type { DnsCredential } from "@server/db/schema";
 

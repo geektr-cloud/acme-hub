@@ -1,5 +1,5 @@
 import { eq, inArray, or, sql } from "drizzle-orm";
-import type { PasskeyCredentialConfig } from "@acrux/auth/server";
+import type { PasskeyCredentialConfig } from "@geektr.cloud/acrux-auth/server";
 import { db, schema } from "@server/db";
 import {
   decidePasskeyRegistration,

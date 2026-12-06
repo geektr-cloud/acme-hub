@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import { useAsyncState, useHonoApi, type UseRemoval } from "@acrux/core";
+import {
+  useAsyncState,
+  useHonoApi,
+  type UseRemoval,
+} from "@geektr.cloud/acrux-core";
 import { useConfirmPopover } from "@/components/acrux-ui/actions";
 import { Text } from "@/components/acrux-ui/base";
 import { Notice } from "@/components/acrux-ui/display";

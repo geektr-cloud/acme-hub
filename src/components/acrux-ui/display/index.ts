@@ -8,6 +8,7 @@ export { default as Link } from "./Link.vue";
 export { default as Pem } from "./Pem.vue";
 export { default as Route } from "./Route.vue";
 
+export { default as AsyncError } from "./AsyncError.vue";
 export { default as CodeBlock } from "./CodeBlock.vue";
 export { default as CopyTag } from "./CopyTag.vue";
 export { default as Notice } from "./Notice.vue";

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { HttpErr } from "@acrux/server";
+import { HttpErr } from "@geektr.cloud/acrux-server";
 import { db } from "@server/db";
 
 export type FetchMarkOutcome = "written" | "throttled" | "missing";

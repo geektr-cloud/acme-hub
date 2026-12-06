@@ -25,7 +25,11 @@ import {
   UUID,
 } from "@/components/acrux-ui/display";
 import { useRouteParams } from "@vueuse/router";
-import { useAsyncState, useHonoApi, type Removal } from "@acrux/core";
+import {
+  useAsyncState,
+  useHonoApi,
+  type Removal,
+} from "@geektr.cloud/acrux-core";
 import {
   Card,
   CardAction,

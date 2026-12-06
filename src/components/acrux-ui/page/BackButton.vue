@@ -5,7 +5,7 @@ import type { RouteLocationRaw } from "vue-router";
 import { useRouter } from "vue-router";
 import { ArrowLeft } from "@lucide/vue";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
+import { Button } from "../../ui/button";
 
 defineOptions({ inheritAttrs: false });
 

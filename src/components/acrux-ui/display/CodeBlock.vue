@@ -3,7 +3,7 @@ import type { HTMLAttributes } from "vue";
 import { computed, ref, useId } from "vue";
 import { cn } from "cn";
 import { ChevronDown, ChevronRight } from "@lucide/vue";
-import { CopyBtn, EmptyValue, IconBtn } from "@/components/acrux-ui/base";
+import { CopyBtn, EmptyValue, IconBtn } from "../base";
 
 defineOptions({ name: "CodeBlock", inheritAttrs: false });
 

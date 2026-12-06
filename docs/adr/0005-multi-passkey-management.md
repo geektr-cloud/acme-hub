@@ -6,7 +6,7 @@
 
 ## 背景
 
-ADR 0004 的单 Passkey、全局 insert-only 与 isolate 水合模型不支持多设备登记和在线吊销，凭据变更还依赖重启或部署。本决策把凭据扩展为以 D1 为权威来源的集合，同时保留固定管理员 `root`、`@acrux/auth` 协议边界与受信 PGP 授权；管理端仍无密码或 OIDC 兜底。另为消费者审计日志增加有界保留期。
+ADR 0004 的单 Passkey、全局 insert-only 与 isolate 水合模型不支持多设备登记和在线吊销，凭据变更还依赖重启或部署。本决策把凭据扩展为以 D1 为权威来源的集合，同时保留固定管理员 `root`、`@geektr.cloud/acrux-auth` 协议边界与受信 PGP 授权；管理端仍无密码或 OIDC 兜底。另为消费者审计日志增加有界保留期。
 
 ## 决定
 
@@ -23,7 +23,7 @@ ADR 0004 的单 Passkey、全局 insert-only 与 isolate 水合模型不支持�
 - 没有任何凭据时，登录页允许匿名 WebAuthn attestation，并要求 `INITIAL_PUBLIC_KEY` 受信私钥的 detached signature 完成 bootstrap。登记本身不建立 session，随后完成 Passkey login verify 才写入 `passkey:root`。
 - 已有凭据时，登录页只提供 Passkey 登录；持有效管理 session 的管理员可在设置页继续通过 WebAuthn 与 PGP 授权添加凭据。
 - 已有凭据时，匿名 Passkey register 端点关闭；`/api/auth/pubkey/*` 对匿名请求显式返回 JSON 401，不再沿用 ADR 0004 的 404。响应不能落入返回 HTML 200 的 SPA fallback。
-- `PUBLIC_ORIGIN`、签名 session、公开认证端点的边缘限流及 SPA/Worker 的 `@acrux/auth` 导入边界保持不变。
+- `PUBLIC_ORIGIN`、签名 session、公开认证端点的边缘限流及 SPA/Worker 的 `@geektr.cloud/acrux-auth` 导入边界保持不变。
 
 ### 凭据管理与最后一把删除
 

@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import { HttpErr } from "@acrux/server";
+import { HttpErr } from "@geektr.cloud/acrux-server";
 import { authPublicOrigin, getAuthSession } from "./session";
 import { passkeyRoutes } from "./passkey";
 import { pubkeyRoutes } from "./pubkey";

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { desc, eq } from "drizzle-orm";
 import { zValidator } from "@hono/zod-validator";
-import { HttpErr, paramId } from "@acrux/server";
+import { HttpErr, paramId } from "@geektr.cloud/acrux-server";
 import { db, schema } from "@server/db";
 import { ensureRegistered } from "./registrar";
 import * as acmeAccountSchema from "./schema";

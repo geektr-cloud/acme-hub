@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Loader2Icon } from "@lucide/vue";
-
 import type { HTMLAttributes } from "vue";
+
+import { Loader2Icon } from "@lucide/vue";
 import { cn } from "cn";
 
 const props = defineProps<{
@@ -11,9 +11,8 @@ const props = defineProps<{
 
 <template>
   <Loader2Icon
-    data-slot="spinner"
     role="status"
-    aria-label="加载中"
+    aria-label="Loading"
     :class="cn('size-4 animate-spin', props.class)"
   />
 </template>

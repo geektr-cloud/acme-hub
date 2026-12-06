@@ -2,12 +2,7 @@
 import type { HTMLAttributes } from "vue";
 import { computed } from "vue";
 import { cn } from "cn";
-import {
-  CopyBtn,
-  EmptyValue,
-  Text,
-  VSeparator,
-} from "@/components/acrux-ui/base";
+import { CopyBtn, EmptyValue, Text, VSeparator } from "../base";
 
 defineOptions({ name: "UUID", inheritAttrs: false });
 

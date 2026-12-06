@@ -11,7 +11,10 @@ const props = defineProps<{
   <div
     data-slot="card-title"
     :class="
-      cn('text-sm font-medium group-data-[size=sm]/card:text-sm', props.class)
+      cn(
+        'text-sm font-medium group-data-[size=sm]/card:text-sm cn-font-heading',
+        props.class,
+      )
     "
   >
     <slot />

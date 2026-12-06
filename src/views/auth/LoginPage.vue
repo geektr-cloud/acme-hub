@@ -5,7 +5,7 @@ import {
   PasskeyRequestError,
   sanitizeNext,
   supportsPasskeys,
-} from "@acrux/auth";
+} from "@geektr.cloud/acrux-auth";
 import { Notice } from "@/components/acrux-ui/display";
 import { Button } from "@/components/ui/button";
 import {

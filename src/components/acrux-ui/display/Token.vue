@@ -4,15 +4,8 @@ import type { HTMLAttributes } from "vue";
 import { computed, ref } from "vue";
 import { cn } from "cn";
 import { RotateCcw } from "@lucide/vue";
-import {
-  CopyBtn,
-  EmptyValue,
-  Icon,
-  IconBtn,
-  Text,
-  VSeparator,
-} from "@/components/acrux-ui/base";
-import { Spinner } from "@/components/ui/spinner";
+import { CopyBtn, EmptyValue, Icon, IconBtn, Text, VSeparator } from "../base";
+import { Spinner } from "../../ui/spinner";
 
 defineOptions({ name: "Token", inheritAttrs: false });
 

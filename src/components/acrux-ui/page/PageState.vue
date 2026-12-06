@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance } from "vue";
 import { FileX, Inbox, Plus, RotateCcw } from "@lucide/vue";
-import { Button } from "@/components/ui/button";
+import { Button } from "../../ui/button";
 import {
   Empty,
   EmptyContent,
@@ -9,8 +9,8 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
+} from "../../ui/empty";
+import { Skeleton } from "../../ui/skeleton";
 import { hasPageListener, resolvePageErrorMessage } from "./pageState";
 
 const props = withDefaults(
@@ -115,7 +115,12 @@ const hasRetry = () => hasPageListener(instance, "retry");
     </slot>
   </div>
 
-  <div v-else :data-slot="`${name}-content`" class="min-w-0">
+  <div
+    v-else
+    :data-slot="`${name}-content`"
+    class="min-w-0"
+    :class="name === 'page-detail' ? 'flex flex-col gap-4' : undefined"
+  >
     <slot />
   </div>
 </template>

@@ -42,7 +42,7 @@ provider、ACME 账户细节）都可能出现在公开流里。同一路径没�
 
 ### 4. 错误模型只识别自定义 `HttpError`
 
-`@acrux/server` 的 `ErrorHandler` 只把 `HttpErr()` 产生的 `HttpError` 序列化为
+`@geektr.cloud/acrux-server` 的 `ErrorHandler` 只把 `HttpErr()` 产生的 `HttpError` 序列化为
 对应状态码；任何其他异常——包括 Hono 的 `HTTPException`——都统一变成 500
 `Internal server error`。SSE 分支又单独用 `.status` 猜测状态码，两套逻辑容易
 漂移。处理方向：统一识别 `HTTPException` 与自定义错误，复用同一状态码 / 响应头

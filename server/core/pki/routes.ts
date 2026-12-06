@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { zValidator } from "@hono/zod-validator";
-import { HttpErr } from "@acrux/server";
+import { HttpErr } from "@geektr.cloud/acrux-server";
 import { crypto } from "@geektr/acme-dns01";
 import { requireConsumer } from "./middleware";
 import type { PkiEnv } from "./middleware";
