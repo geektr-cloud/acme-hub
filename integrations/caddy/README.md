@@ -34,13 +34,18 @@ xcaddy build \
 
 ## Caddyfile 配置
 
+`renewal_window_ratio` 的 Caddyfile 语法需要 Caddy 2.11.0 或更高版本；当前插件构建使用 Caddy 2.11.9。它可以像下面一样放在全局 options 中作为默认值，也可以放进站点级 `tls` 块覆盖单个站点。**全局写法没有 `tls` 包装块。**
+
 基本用法（推荐）：
 
 ```caddyfile
 {
+	renewal_window_ratio 0.01
+}
+
+*.example.com {
 	tls {
 		get_certificate acmehub
-		renewal_window_ratio 0.01
 	}
 }
 ```
@@ -49,9 +54,12 @@ xcaddy build \
 
 ```caddyfile
 {
+	renewal_window_ratio 0.01
+}
+
+*.example.com {
 	tls {
 		get_certificate acmehub @prod
-		renewal_window_ratio 0.01
 	}
 }
 ```
@@ -60,12 +68,15 @@ xcaddy build \
 
 ```caddyfile
 {
+	renewal_window_ratio 0.01
+}
+
+*.example.com {
 	tls {
 		get_certificate acmehub {
 			endpoint https://acme.geektr.cloud
 			token <bearer-token>
 		}
-		renewal_window_ratio 0.01
 	}
 }
 ```
@@ -74,19 +85,22 @@ xcaddy build \
 
 ```caddyfile
 {
+	renewal_window_ratio 0.01
+}
+
+*.example.com {
 	tls {
 		get_certificate acmehub {
 			dsn acmehub://0198f0e5-7c6d-7f2a-8b3c-4d5e6f708192:<bearer-token>@acme.geektr.cloud
 		}
-		renewal_window_ratio 0.01
 	}
 }
 ```
 
-内联值可与 profile 参数同时出现，但始终优先于该 profile 的 env/YAML；DSN 不会与 profile 的 endpoint/token 合并：
+内联值可与 profile 参数同时出现，但始终优先于该 profile 的 env/YAML；DSN 不会与 profile 的 endpoint/token 合并。下面也把 ratio 放在站点级 `tls` 块中，只影响这个站点：
 
 ```caddyfile
-{
+*.example.com {
 	tls {
 		get_certificate acmehub @prod {
 			dsn acmehub://0198f0e5-7c6d-7f2a-8b3c-4d5e6f708192:<bearer-token>@acme.geektr.cloud
