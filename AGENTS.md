@@ -24,8 +24,8 @@ acme-hub **消费**以下来自 acrux 的能力，但**不拥有、不修改**�
 
 - `@geektr.cloud/acrux-core` — 前端集合 / 异步抽象层（`useCachedCollection`、`useHonoApi`、`useAsyncState`、`useValidation`）。
 - `@geektr.cloud/acrux-server` — 后端路由工厂（`createCrudRoutes` 等）+ HTTP/校验辅助（`HttpErr`、`ErrorHandler`、`paramId`、`validJson`）。
-- `@geektr.cloud/acrux-auth` — 唯一认证协议层。SPA 的 Passkey / PubKey helpers 与 `PubKeyClient` 只从包根入口值导入，公开纯类型也只从根入口导入；Worker 只从 `@geektr.cloud/acrux-auth/server` 值导入 `createAuthSession`、`createPasskeyRoutes`、`createPubKeyPasskeyRoutes`、`createPubKeyResolver`。禁止 SPA 值导入 server 入口，否则会把 Hono / OpenPGP / Worker 依赖拖进前端。acme-hub 只负责 D1 持久化、凭据状态门禁与协议组装，不在本仓库 fork WebAuthn、PGP 或 session 协议。
-- `@/components/acrux-ui/**`（base / display / fields / page / actions 五组）— 通过标准 shadcn-vue CLI 从 `components.json` 配置的生产 registry 安装的**源码副本**。
+- `@geektr.cloud/acrux-auth` — 唯一认证协议层。SPA 只从包根入口值导入 Passkey / PubKey transport/helper；`PubKeyClient` 从 `@/components/acrux-ui/auth` 导入，共享纯类型可使用 `@geektr.cloud/acrux-auth/pubkey-types` 窄子路径。Worker 只从 `@geektr.cloud/acrux-auth/server` 值导入 `createAuthSession`、`createPasskeyRoutes`、`createPubKeyPasskeyRoutes`、`createPubKeyResolver`。禁止 SPA 值导入 server 入口，否则会把 Hono / OpenPGP / Worker 依赖拖进前端。acme-hub 只负责 D1 持久化、凭据状态门禁与协议组装，不在本仓库 fork WebAuthn、PGP 或 session 协议。
+- `@/components/acrux-ui/**`（base / display / fields / page / actions 五组与独立 auth 模块）— 通过标准 shadcn-vue CLI 从 `components.json` 配置的生产 registry 安装的**源码副本**。
 
 其他直接依赖：`cidr-tools` 用于 Consumer 来源 CIDR 的解析、规范化与命中判断（`server/core/consumers/cidr.ts`）。
 
@@ -34,8 +34,8 @@ acme-hub **消费**以下来自 acrux 的能力，但**不拥有、不修改**�
 - 需要调整 acrux 的能力（新增 hook、改工厂签名、改 acrux-ui 组件行为）时，**不要在本项目里 fork 或硬改**。先确认能否用现有 API 组合解决；确实需要改 acrux 本身，就**停下来告诉用户**（这超出 acme-hub 范围，需在 acrux 项目里处理），别在本目录绕过。
 - `src/components/acrux-ui/**` 是安装来的源码副本，shadcn 模型允许装后本地微调；但**优先把它们当作上游组件**，能不改就不改，要改也只做本项目必需的小适配，并在交付时说明改了什么（方便日后 registry 升级时对账）。
 - `src/components/ui/**` 是本项目自己的 shadcn 基础组件，可自由增改。
-- acrux-ui 的安装与升级只走 `pnpm exec shadcn-vue add @acrux/base @acrux/display @acrux/fields @acrux/page @acrux/actions --overwrite --yes`（或等价的 `npx shadcn-vue add ...` 标准写法），从生产 registry 同步五组；不要从上层源码手工复制。本仓库不保留发布 manifest 或 `registry:build` 脚本。
-- Tailwind 会自动扫描本地 `src/components/acrux-ui/**`。`src/assets/main.css` 只用 `@source "../../node_modules/@geektr.cloud/acrux-auth/src"` 与 `@source "../../node_modules/@geektr.cloud/acrux-auth/../acrux-ui/src"` 扫描 `@geektr.cloud/acrux-auth` 的 `PubKeyClient` 及其内部 `@geektr.cloud/acrux-ui`；不要仅为扫描新增 `@geektr.cloud/acrux-ui` 直接依赖。
+- acrux-ui 的安装与升级只走 `pnpm exec shadcn-vue add @acrux/base @acrux/display @acrux/fields @acrux/page @acrux/actions @acrux/auth --overwrite --yes`（或等价的 `npx shadcn-vue add ...` 标准写法），从生产 registry 同步五组与认证 UI；不要从上层源码手工复制。本仓库不保留发布 manifest 或 `registry:build` 脚本。
+- Tailwind 会自动扫描本地 `src/components/acrux-ui/**` 与 `src/components/ui/**`。npm 的 `@geektr.cloud/acrux-auth` 不含 Vue SFC，不要为其或 npm UI 添加 `@source`，也不要新增 `@geektr.cloud/acrux-ui` 直接依赖。
 - acme-hub 通过正常 semver 消费已发布的 Acrux 包。本地 `pnpm-workspace.yaml` 只收录当前包并保存独立构建许可，`pnpm-lock.yaml` 独立提交；安装、构建、部署与提交都在本目录进行，不使用上层工作区的规则或 `pnpm -r` 作为 acme-hub 的发布流程。
 
 ## ACME 协议栈
@@ -225,7 +225,7 @@ export const acmeAccountRoutes = createCrudRoutes({
 - API：`client = hc<AppType>("/")`（`@/utils/api`），调用包一层 `useHonoApi`。
 - 实体类型从 `@server/core/<entity>` namespace 取（`<entity>.<Entity>`、`<entity>.upsert.body`、`<entity>.newItem`）。
 - 路由守卫查 `useAuthStore().authenticated`，未登录跳 `/login?next=`。`rpc()` 遇 401 也跳 `/login?next=`。
-- 登录页只从 `@geektr.cloud/acrux-auth` 根入口使用 Passkey / PubKey helpers 与 `PubKeyClient`，不复制 WebAuthn / PGP 协议。无凭据时只展示 PGP 授权 bootstrap，首个 bootstrap 不展示名称输入；注册成功不写 session，随后 login verify 才建立 `passkey:root` session。已有凭据时登录页只提供 Passkey 登录，设置页负责 session 保护下的添加、列表、重命名与删除；删除最后一把时保留当前 session 并展示恢复警告。
+- 登录页从 `@geektr.cloud/acrux-auth` 根入口使用 Passkey / PubKey transport/helper，并从 `@/components/acrux-ui/auth` 使用 `PubKeyClient`，不复制 WebAuthn / PGP 协议。无凭据时只展示 PGP 授权 bootstrap，首个 bootstrap 不展示名称输入；注册成功不写 session，随后 login verify 才建立 `passkey:root` session。已有凭据时登录页只提供 Passkey 登录，设置页负责 session 保护下的添加、列表、重命名与删除；删除最后一把时保留当前 session 并展示恢复警告。
 - 设置页使用“通用”与“Passkey”页内 tabs，默认“通用”；隐藏 panel 保持挂载，切 tab 不卸载或重置内容。Passkey 专用展示组件默认呈现名称、厂商与型号等易读信息，Eye 按钮展开全部登记字段；unknown 与通用图标是正常降级状态，不是认证错误。
 - Consumer 详情保留 masked token、Copy 与 Rotate，并提供独立「复制 DSN」；DSN 按最新 Consumer 和编译期 `__ACMEHUB_PUBLIC_ORIGIN__` 即时生成，只作为复制按钮输入，不写入页面文本、store、日志或 D1，也不发送给 PKI。Rotate 前必须警告旧 Token 与旧 DSN 立即失效；成功后复制使用新值，非 2xx 必须显示失败。
 - 实体 Editor 用 `@/components/acrux-ui/actions` 的 `FormShell` 承载原生提交、`issues.validate`、`submit` 与保存状态，只有成功才发出 `close`；保存失败留在表单并用 display 组的 `Notice` 展示。表单宽度用 `w-full max-w-2xl`，不要恢复固定 `w-2xl`。

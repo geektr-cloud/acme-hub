@@ -2,7 +2,7 @@
 import { computed, watch } from "vue";
 import { useRouter } from "vue-router";
 import { PageDetail } from "@/components/acrux-ui/page";
-import { RemovalButton } from "@/components/acrux-ui/actions";
+import { RemovalBtn } from "@/components/acrux-ui/actions";
 import {
   CodeBlock,
   DataItem,
@@ -59,7 +59,7 @@ watch(id, () => void reload());
     @retry="reload"
   >
     <template #actions>
-      <RemovalButton
+      <RemovalBtn
         v-if="item"
         :ctx="removal"
         message="确定删除此证书？不可恢复。"

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from "vue";
 import { computed } from "vue";
-import { RotateCcw } from "@lucide/vue";
+import { CircleAlert, RotateCcw } from "@lucide/vue";
 import { cn } from "cn";
 import { Button } from "../../ui/button";
-import Notice from "./Notice.vue";
+import { Icon } from "../base";
 
 defineOptions({ name: "AsyncError", inheritAttrs: false });
 
@@ -36,24 +36,25 @@ const errorMessage = computed(() => {
 </script>
 
 <template>
-  <Notice
+  <div
     v-bind="$attrs"
-    tone="error"
     data-slot="async-error"
-    :title="title"
-    :class="cn('min-w-0', props.class)"
+    role="alert"
+    :class="
+      cn(
+        'flex min-w-0 flex-col items-start gap-2 border-l-2 border-destructive/40 py-1 pl-3 text-xs',
+        props.class,
+      )
+    "
   >
-    <template v-if="errorMessage" #default>{{ errorMessage }}</template>
-    <template #actions>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        @click="emit('retry')"
-      >
-        <RotateCcw aria-hidden="true" />
-        {{ retryLabel }}
-      </Button>
-    </template>
-  </Notice>
+    <div class="flex items-center gap-1.5 font-medium text-destructive">
+      <Icon :icon="CircleAlert" size="sm" aria-hidden="true" />
+      <span>{{ title }}</span>
+    </div>
+    <p v-if="errorMessage" class="text-muted-foreground">{{ errorMessage }}</p>
+    <Button type="button" variant="outline" size="sm" @click="emit('retry')">
+      <RotateCcw aria-hidden="true" />
+      {{ retryLabel }}
+    </Button>
+  </div>
 </template>

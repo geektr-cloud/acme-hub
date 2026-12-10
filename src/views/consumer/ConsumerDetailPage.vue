@@ -10,10 +10,11 @@ import {
 } from "vue";
 import { VueFinalModal, useModal } from "vue-final-modal";
 import { PageDetail } from "@/components/acrux-ui/page";
-import { CopyBtn, IconBtn, VSeparator } from "@/components/acrux-ui/base";
+import { CopyBtn, IconBtn } from "@/components/acrux-ui/base";
+import { Separator } from "@/components/ui/separator";
 import {
   ConfirmPopover,
-  RemovalButton,
+  RemovalBtn,
   useFormModel,
 } from "@/components/acrux-ui/actions";
 import {
@@ -234,7 +235,7 @@ watch(id, () => void reload());
           title="编辑消费者"
           @click="update(item.id)"
         />
-        <RemovalButton
+        <RemovalBtn
           :ctx="removal"
           message="确定删除此消费者？不可恢复。"
           trigger-label="删除消费者"
@@ -256,7 +257,7 @@ watch(id, () => void reload());
               <template v-if="item.token">
                 <span ref="tokenActions" class="inline-flex items-center gap-1">
                   <TokenDisplay :value="item.token" :on-rotate="rotateToken" />
-                  <VSeparator />
+                  <Separator as="span" orientation="vertical" class="mx-1" />
                   <CopyBtn
                     type="button"
                     :value="copyDsn"

@@ -239,21 +239,14 @@ pnpm deploy
 
 `@geektr.cloud/acrux-core`、`@geektr.cloud/acrux-server`、`@geektr.cloud/acrux-auth` 与开发依赖 `@geektr.cloud/acrux-eslint-config` 使用正常 semver 从 npm 安装。本仓库有独立的 `pnpm-workspace.yaml` 与 `pnpm-lock.yaml`，不依赖上层 workspace。
 
-acrux-ui 五组只通过标准 shadcn-vue CLI 从 `components.json` 配置的生产 registry 安装与升级，不从上层源码手工复制：
+acrux-ui 五组与认证 UI 只通过标准 shadcn-vue CLI 从 `components.json` 配置的生产 registry 安装与升级，不从上层源码手工复制：
 
 ```bash
-pnpm exec shadcn-vue add @acrux/base @acrux/display @acrux/fields @acrux/page @acrux/actions --overwrite --yes
+pnpm exec shadcn-vue add @acrux/base @acrux/display @acrux/fields @acrux/page @acrux/actions @acrux/auth --overwrite --yes
 # 或使用等价的 npx shadcn-vue add ... 标准写法
 ```
 
-`src/components/acrux-ui/**` 是 CLI 写入的本地源码，会由 Tailwind 自动扫描。`src/assets/main.css` 只需为 `@geektr.cloud/acrux-auth` 的 `PubKeyClient` 及其内部 `@geektr.cloud/acrux-ui` 增加 node_modules 扫描：
-
-```css
-@source "../../node_modules/@geektr.cloud/acrux-auth/src";
-@source "../../node_modules/@geektr.cloud/acrux-auth/../acrux-ui/src";
-```
-
-不要仅为样式扫描新增 `@geektr.cloud/acrux-ui` 直接依赖。`src/assets/main.css` 仍需保留 Notice 使用的 info / success / warning 语义 token。
+`src/components/acrux-ui/**` 是 CLI 写入的本地源码，会由 Tailwind 自动扫描。`PubKeyClient` 从 `@/components/acrux-ui/auth` 导入；npm 的 `@geektr.cloud/acrux-auth` 只提供协议、transport/helper 和共享类型，不含 Vue SFC，不需要为它或 npm UI 配置 `@source`，也不要新增 `@geektr.cloud/acrux-ui` 直接依赖。`src/assets/main.css` 仍需保留 Notice 使用的 info / success / warning 语义 token。
 
 实体 Editor 用 `FormShell` 承载原生表单提交、校验与保存状态，只在成功后关闭；保存错误与设置页错误用 `Notice` 呈现。
 

@@ -81,7 +81,7 @@ watch(
         :ref="(element) => setHeadingRef(index, element)"
         :aria-current="model.current === item.id ? 'step' : undefined"
         tabindex="-1"
-        class="scroll-m-4 text-sm font-medium tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        class="scroll-m-4 text-xs font-medium tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         <button
           type="button"

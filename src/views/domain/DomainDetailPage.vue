@@ -3,7 +3,7 @@ import { computed, watch } from "vue";
 import { useRouter } from "vue-router";
 import { PageDetail } from "@/components/acrux-ui/page";
 import { IconBtn } from "@/components/acrux-ui/base";
-import { RemovalButton, useFormModel } from "@/components/acrux-ui/actions";
+import { RemovalBtn, useFormModel } from "@/components/acrux-ui/actions";
 import {
   DataItem,
   DataView,
@@ -68,7 +68,7 @@ watch(id, () => void reload());
           title="编辑域名"
           @click="update(item.id)"
         />
-        <RemovalButton
+        <RemovalBtn
           :ctx="removal"
           message="确定删除此域名？"
           trigger-label="删除域名"

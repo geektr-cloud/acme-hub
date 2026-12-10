@@ -4,7 +4,8 @@ import type { HTMLAttributes } from "vue";
 import { computed } from "vue";
 import { cn } from "cn";
 import { Badge, type BadgeVariants } from "../../ui/badge";
-import { CopyBtn, EmptyValue, Icon, Text, VSeparator } from "../base";
+import { CopyBtn, EmptyValue, Icon, Text } from "../base";
+import { Separator } from "../../ui/separator";
 import { ExternalLink } from "@lucide/vue";
 
 defineOptions({ name: "Link", inheritAttrs: false });
@@ -53,10 +54,17 @@ const safeHref = computed(() => {
   <span
     v-bind="$attrs"
     data-slot="link"
-    :class="cn('inline-flex min-w-0 items-center gap-1', props.class)"
+    :class="
+      cn('inline-flex min-w-0 max-w-full items-center gap-1', props.class)
+    "
   >
     <template v-if="href">
-      <Badge v-if="!isRaw" as="span" :variant="badgeVariant" class="min-w-0">
+      <Badge
+        v-if="!isRaw"
+        as="span"
+        :variant="badgeVariant"
+        class="min-w-0 w-auto shrink"
+      >
         <component
           :is="safeHref ? 'a' : 'span'"
           :href="safeHref"
@@ -65,7 +73,9 @@ const safeHref = computed(() => {
           class="inline-flex min-w-0 items-center gap-1"
         >
           <Icon v-if="safeHref" :icon="ExternalLink" />
-          <Text variant="inlineCode" class="truncate">{{ label ?? href }}</Text>
+          <Text variant="inlineCode" class="min-w-0 truncate bg-transparent">{{
+            label ?? href
+          }}</Text>
           <span v-if="safeHref" class="sr-only">{{ newWindowHint }}</span>
         </component>
       </Badge>
@@ -78,10 +88,17 @@ const safeHref = computed(() => {
         class="inline-flex min-w-0 items-center gap-1 underline underline-offset-2"
       >
         <Icon v-if="safeHref" :icon="ExternalLink" />
-        <Text variant="inlineCode" class="truncate">{{ label ?? href }}</Text>
+        <Text variant="inlineCode" class="min-w-0 truncate">{{
+          label ?? href
+        }}</Text>
         <span v-if="safeHref" class="sr-only">{{ newWindowHint }}</span>
       </component>
-      <VSeparator />
+      <Separator
+        as="span"
+        orientation="vertical"
+        data-slot="v-separator"
+        class="mx-1"
+      />
       <CopyBtn
         :value="href"
         :label="copyLabel"

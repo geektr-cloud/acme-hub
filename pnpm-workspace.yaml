@@ -6,8 +6,7 @@ allowBuilds:
   vue-demi: true
   workerd: true
 minimumReleaseAgeExclude:
-  - "@geektr.cloud/acrux-auth@0.1.1"
-  - "@geektr.cloud/acrux-core@0.1.1"
-  - "@geektr.cloud/acrux-server@0.1.1"
-  - "@geektr.cloud/acrux-ui@0.1.1"
-  - "@geektr.cloud/acrux-eslint-config@0.1.1"
+  - '@geektr.cloud/acrux-auth@0.5.0'
+  - '@geektr.cloud/acrux-core@0.5.0'
+  - '@geektr.cloud/acrux-server@0.5.0'
+  - '@geektr.cloud/acrux-eslint-config@0.5.0'

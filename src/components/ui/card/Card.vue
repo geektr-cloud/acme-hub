@@ -1,20 +1,27 @@
 <script setup lang="ts">
+import type { PrimitiveProps } from "reka-ui";
 import type { HTMLAttributes } from "vue";
+import { Primitive } from "reka-ui";
 import { cn } from "cn";
 
 const props = withDefaults(
-  defineProps<{
-    class?: HTMLAttributes["class"];
-    size?: "default" | "sm";
-  }>(),
+  defineProps<
+    PrimitiveProps & {
+      class?: HTMLAttributes["class"];
+      size?: "default" | "sm";
+    }
+  >(),
   {
+    as: "div",
     size: "default",
   },
 );
 </script>
 
 <template>
-  <div
+  <Primitive
+    :as="as"
+    :as-child="asChild"
     data-slot="card"
     :data-size="size"
     :class="
@@ -25,5 +32,5 @@ const props = withDefaults(
     "
   >
     <slot />
-  </div>
+  </Primitive>
 </template>

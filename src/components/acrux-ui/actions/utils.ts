@@ -1,17 +1,8 @@
 import type { Component, ComputedOptions, MethodOptions } from "vue";
-import {
-  defineAsyncComponent,
-  defineComponent,
-  h,
-  nextTick,
-  onUnmounted,
-  ref,
-  useId,
-} from "vue";
-import { useModal } from "vue-final-modal";
+import { defineComponent, h, nextTick, onUnmounted, ref, useId } from "vue";
+import { useModal, VueFinalModal } from "vue-final-modal";
 import { Card, CardContent } from "../../ui/card";
-import { createAsyncLoaderRetry, Text } from "../base";
-import { AsyncError } from "../display";
+import { defineAsyncView } from "../display";
 
 /** 表单组件必须接收的 id（undefined 表示新建）。 */
 export interface FormModelProps {
@@ -48,62 +39,26 @@ export interface UseFormModelOptions {
   onClosed?: () => void;
 }
 
-const AsyncVueFinalModal = defineAsyncComponent(
-  async () => (await import("vue-final-modal")).VueFinalModal,
-);
-
 export const useFormModel = (
   loader: FormModelLoader,
   options: UseFormModelOptions = {},
 ) => {
   const id = ref<string>();
   const titleId = `acrux-form-title-${useId()}`;
-  const asyncRetry = createAsyncLoaderRetry();
-  const loadingText = () => options.loadingText ?? "表单加载中…";
-  const errorText = () => options.errorText ?? "表单加载失败";
-  const retryLabel = () => options.retryLabel ?? "重试";
-  const AsyncForm = asyncRetry.withRetryBoundary(
-    defineAsyncComponent({
-      loader: async () => (await loader()).default,
-      delay: 0,
-      loadingComponent: defineComponent({
-        name: "FormModelLoading",
-        inheritAttrs: false,
-        setup() {
-          return () =>
-            h(
-              Text,
-              { variant: "muted", role: "status", class: "py-4" },
-              loadingText(),
-            );
-        },
-      }),
-      errorComponent: defineComponent({
-        name: "FormModelError",
-        inheritAttrs: false,
-        props: { error: { type: null, required: true } },
-        setup(props) {
-          return () =>
-            h(AsyncError, {
-              error: props.error,
-              title: errorText(),
-              retryLabel: retryLabel(),
-              onRetry: asyncRetry.retry,
-            });
-        },
-      }),
-      onError: asyncRetry.onError,
-    }),
-  );
+  const AsyncForm = defineAsyncView(loader, {
+    loadingText: options.loadingText ?? "表单加载中…",
+    errorText: options.errorText ?? "表单加载失败",
+    retryLabel: options.retryLabel ?? "重试",
+  });
 
   const component = defineComponent({
     setup() {
       return () =>
         h(
-          AsyncVueFinalModal,
+          VueFinalModal,
           {
             class: "flex overflow-y-auto py-[10vh]",
-            contentClass: "m-auto flex w-full flex-col max-w-5xl px-4",
+            contentClass: "m-auto flex w-full max-w-md flex-col px-4",
             focusTrap: { returnFocusOnDeactivate: true },
             escToClose: true,
             zIndexFn: ({ index }) => 50 + index,
@@ -114,25 +69,29 @@ export const useFormModel = (
           },
           {
             default: () =>
-              h(Card, null, {
-                default: () =>
-                  h(
-                    CardContent,
-                    { class: "flex flex-col gap-3" },
-                    {
-                      default: () => [
-                        options.title
-                          ? h(
-                              "h2",
-                              { id: titleId, class: "text-sm font-semibold" },
-                              options.title,
-                            )
-                          : null,
-                        h(AsyncForm, { id: id.value, onClose: handleClose }),
-                      ],
-                    },
-                  ),
-              }),
+              h(
+                Card,
+                { class: "w-full" },
+                {
+                  default: () =>
+                    h(
+                      CardContent,
+                      { class: "flex flex-col gap-3" },
+                      {
+                        default: () => [
+                          options.title
+                            ? h(
+                                "h2",
+                                { id: titleId, class: "text-sm font-semibold" },
+                                options.title,
+                              )
+                            : null,
+                          h(AsyncForm, { id: id.value, onClose: handleClose }),
+                        ],
+                      },
+                    ),
+                },
+              ),
           },
         );
     },

@@ -6,7 +6,7 @@ import { RotateCcw } from "@lucide/vue";
 import { cn } from "cn";
 import { Button } from "../../ui/button";
 import { Text } from "../base";
-import BackButton from "./BackButton.vue";
+import BackBtn from "./BackBtn.vue";
 import PageState from "./PageState.vue";
 import { hasPageListener } from "./pageState";
 
@@ -71,7 +71,7 @@ const stateListeners = () => ({
     "
   >
     <header data-slot="page-detail-header" class="flex flex-col gap-3">
-      <BackButton class="self-start" :to="backTo" :label="backLabel" />
+      <BackBtn class="self-start" :to="backTo" :label="backLabel" />
       <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div class="min-w-0 flex-1">
           <Text variant="h1" class="break-words">{{ title }}</Text>

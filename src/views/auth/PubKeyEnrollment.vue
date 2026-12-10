@@ -5,17 +5,19 @@ import {
   buildPubKeyProofMessage,
   getPubKeyPasskeyKeys,
   PasskeyRequestError,
-  PubKeyClient,
   PubKeyPasskeyRequestError,
   refreshPubKeyPasskeyKeys,
   registerPasskey,
   registerPubKeyPasskey,
   supportsPasskeys,
   type PasskeyRegistrationResult,
-  type PubKeyClientSubmitPayload,
   type PubKeyPasskeyKeysResult,
-  type ResolvedPubKey,
 } from "@geektr.cloud/acrux-auth";
+import type { ResolvedPubKey } from "@geektr.cloud/acrux-auth/pubkey-types";
+import {
+  PubKeyClient,
+  type PubKeyClientSubmitPayload,
+} from "@/components/acrux-ui/auth";
 import { Text } from "@/components/acrux-ui/base";
 import { Notice } from "@/components/acrux-ui/display";
 import { Button } from "@/components/ui/button";

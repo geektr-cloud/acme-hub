@@ -2,8 +2,9 @@
 import { computed, watch } from "vue";
 import { useRouter } from "vue-router";
 import { PageDetail } from "@/components/acrux-ui/page";
-import { CopyBtn, IconBtn, VSeparator } from "@/components/acrux-ui/base";
-import { RemovalButton, useFormModel } from "@/components/acrux-ui/actions";
+import { CopyBtn, IconBtn } from "@/components/acrux-ui/base";
+import { Separator } from "@/components/ui/separator";
+import { RemovalBtn, useFormModel } from "@/components/acrux-ui/actions";
 import {
   DataItem,
   DataView,
@@ -60,7 +61,7 @@ watch(id, () => void reload());
           title="编辑账户"
           @click="update(item.id)"
         />
-        <RemovalButton
+        <RemovalBtn
           :ctx="removal"
           message="确定删除此账户？引用它的消费者与证书会解除关联。"
           trigger-label="删除账户"
@@ -83,7 +84,7 @@ watch(id, () => void reload());
             <DataItem label="账户 URL">
               {{ item.creds?.accountUrl || "(无)" }}
               <template v-if="item.creds?.accountUrl">
-                <VSeparator />
+                <Separator as="span" orientation="vertical" class="mx-1" />
                 <CopyBtn :value="item.creds.accountUrl" />
               </template>
             </DataItem>
@@ -95,7 +96,7 @@ watch(id, () => void reload());
               >
               <span v-else class="text-muted-foreground">(无)</span>
               <template v-if="item.creds?.eab?.kid">
-                <VSeparator />
+                <Separator as="span" orientation="vertical" class="mx-1" />
                 <CopyBtn :value="item.creds.eab.kid" />
               </template>
             </DataItem>
@@ -107,7 +108,7 @@ watch(id, () => void reload());
               >
               <span v-else class="text-muted-foreground">(无)</span>
               <template v-if="item.creds?.eab?.hmacKey">
-                <VSeparator />
+                <Separator as="span" orientation="vertical" class="mx-1" />
                 <CopyBtn :value="item.creds.eab.hmacKey" />
               </template>
             </DataItem>

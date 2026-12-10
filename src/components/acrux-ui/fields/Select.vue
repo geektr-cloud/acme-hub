@@ -109,7 +109,12 @@ const clear = async () => {
         :disabled="disabled || loading"
         v-bind="controlAttrs"
         :aria-describedby="describedBy"
-        :class="cn('w-full', showClear && 'pr-14')"
+        :class="
+          cn(
+            'relative w-full *:data-[slot=select-value]:flex-1 [&_svg]:absolute [&_svg]:right-2',
+            showClear && 'pr-14',
+          )
+        "
       >
         <Skeleton v-if="loading" class="h-4 w-4/5" />
         <SelectValue v-else :placeholder="placeholder" />
@@ -129,10 +134,10 @@ const clear = async () => {
       :icon="X"
       type="button"
       size="icon-xs"
-      class="absolute top-4 right-8 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+      class="absolute top-1 right-8 z-10 text-muted-foreground hover:text-foreground"
       :aria-label="clearText"
       :title="clearText"
-      @click="clear"
+      @click.stop="clear"
     />
     <FieldError
       v-if="status.error"

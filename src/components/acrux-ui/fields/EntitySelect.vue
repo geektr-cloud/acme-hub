@@ -171,7 +171,7 @@ watch(hasItems, (value) => {
         role="group"
         v-bind="controlAttrs"
         :aria-describedby="describedBy"
-        class="flex max-h-[3.25rem] min-h-7 w-full min-w-0 flex-wrap items-center gap-1 overflow-y-auto rounded-none border border-input bg-transparent px-1.5 py-0.5 text-left text-xs opacity-60"
+        class="flex max-h-[3.25rem] min-h-7 w-full min-w-0 flex-wrap items-center gap-1 overflow-y-auto rounded-none border border-input bg-transparent pr-1.5 pl-2.5 py-0.5 text-left text-xs dark:bg-input/30"
       >
         <template v-if="selectedEntries.length">
           <span
@@ -193,7 +193,7 @@ watch(hasItems, (value) => {
             data-slot="entity-select-trigger"
             v-bind="controlAttrs"
             :aria-describedby="describedBy"
-            class="flex max-h-[3.25rem] min-h-7 w-full min-w-0 flex-wrap items-center gap-1 overflow-y-auto rounded-none border border-input bg-transparent px-1.5 py-0.5 text-left text-xs transition-colors outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+            class="flex max-h-[3.25rem] min-h-7 w-full min-w-0 flex-wrap items-center gap-1 overflow-y-auto rounded-none border border-input bg-transparent pr-1.5 pl-2.5 py-0.5 text-left text-xs transition-colors outline-none hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:bg-input/50"
           >
             <template v-if="selectedEntries.length">
               <span

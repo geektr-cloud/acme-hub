@@ -3,7 +3,7 @@ import { watch } from "vue";
 import { useRouter } from "vue-router";
 import { PageDetail } from "@/components/acrux-ui/page";
 import { IconBtn } from "@/components/acrux-ui/base";
-import { RemovalButton, useFormModel } from "@/components/acrux-ui/actions";
+import { RemovalBtn, useFormModel } from "@/components/acrux-ui/actions";
 import {
   DataItem,
   DataView,
@@ -61,7 +61,7 @@ watch(id, () => void reload());
           title="编辑 DNS 凭据"
           @click="update(item.id)"
         />
-        <RemovalButton
+        <RemovalBtn
           :ctx="removal"
           message="确定删除此 DNS 凭据？绑定的域名将解除关联。"
           trigger-label="删除 DNS 凭据"
